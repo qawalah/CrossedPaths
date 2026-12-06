@@ -70,6 +70,7 @@ nav.tabs button.mid .dot{top:-24px;right:calc(50% - 32px)}
 .tabind.off{opacity:0}
 :root[dir=rtl] .tabind{left:auto;right:0;transform:translateX(calc(var(--i,0) * -100%))}
 :root[dir=rtl] .i.flip{transform:scaleX(-1)}
+:root[dir=rtl] .rtabs::before{transform:translateX(calc(var(--i,0) * -100%))}
 :root[dir=rtl] .sc-track,:root[dir=rtl] .wslides{direction:ltr}
 :root[dir=rtl] .wslide{direction:rtl}
 nav.tabs .dot{position:absolute;top:6px;inset-inline-end:calc(50% - 20px);min-width:16px;height:16px;border-radius:8px;background:var(--bad);color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;padding:0 4px}
@@ -77,21 +78,33 @@ nav.tabs .dot{position:absolute;top:6px;inset-inline-end:calc(50% - 20px);min-wi
 .card h3{font-size:16px;margin-bottom:4px}
 .muted{color:var(--muted)}.small{font-size:12.5px}
 .row{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}.between{justify-content:space-between}
-.btn{border:0;border-radius:12px;padding:11px 16px;font-weight:600;background:linear-gradient(135deg,var(--accent),var(--accent-g));color:var(--onaccent);cursor:pointer;transition:transform .12s,opacity .2s}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:700;background:var(--accent);color:var(--onaccent);cursor:pointer;transition:transform .12s,opacity .2s}
 .btn:active{transform:scale(.97)}.btn[disabled]{opacity:.5}
 .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 .btn.bad{background:var(--badbg);color:var(--bad);border:1px solid var(--badbd)}
-.btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn.sm{padding:9px 12px;font-size:13px;border-radius:10px;min-height:40px}
+.tlink{background:none;border:0;padding:8px 0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--accent2);display:inline-flex;align-items:center;gap:6px}.tlink.bad{color:var(--bad)}.tlink.mute{color:var(--muted)}
+.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.drop:focus-within{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px}
+.sect{font-size:16px;font-weight:700;margin:20px 0 4px}
+.overline{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin:12px 0 4px}:root[dir=rtl] .overline{letter-spacing:0}
+.srcrow{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:13.5px}.srcrow .i{color:var(--accent2)}
+.usec{border-top:1px solid var(--line);margin-top:12px}.usec>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:10px 0 2px;color:var(--text);font-size:14px;font-weight:700;margin:0}.usec>summary::-webkit-details-marker{display:none}.usec>summary .chev{width:18px;height:18px;margin-inline-start:auto;fill:none;stroke:var(--muted);stroke-width:2;transition:transform .25s}.usec[open]>summary .chev{transform:rotate(180deg)}
+.ufoot{border-top:1px solid var(--line);margin-top:12px;padding-top:4px;display:flex;justify-content:flex-end}
+.pchips{display:flex;flex-wrap:wrap;gap:8px}.pchip{padding:8px 14px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:600;cursor:pointer}.pchip.on{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.acct-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:13.5px}
+.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100% - 40px));background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;z-index:61;box-shadow:0 20px 60px var(--shadow)}
 input[type=text],input[type=password],input[type=date],select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;outline:none}
-input:focus,select:focus{border-color:var(--accent)}
+::placeholder{color:var(--muted);opacity:1}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 input[type=range]{width:100%;accent-color:var(--accent)}
 label{display:block;margin:12px 0 5px;font-size:13px;color:var(--muted)}
 a{color:var(--accent2)}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--panel2)}
-.pill.high,.pill.done{color:var(--good);border-color:var(--goodbd)}.pill.medium,.pill.awaiting_consent,.pill.pending{color:var(--warn);border-color:var(--warnbd)}
-.pill.low,.pill.failed,.pill.declined,.pill.expired{color:var(--bad);border-color:var(--badbd)}.pill.insufficient{color:var(--muted)}
-.pill.running{color:var(--accent2);border-color:var(--runbd)}
-.hero{padding:22px 4px 6px}.hero h1{font-size:26px;line-height:1.15}.hero p{color:var(--muted);margin:8px 0 0}
+.pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;color:var(--muted);border:1px solid color-mix(in srgb,currentColor 33%,transparent);background:color-mix(in srgb,currentColor 10%,transparent);white-space:nowrap}
+.pill.high,.pill.done{color:var(--good)}.pill.medium,.pill.awaiting_consent,.pill.pending{color:var(--warn)}
+.pill.low,.pill.failed,.pill.declined,.pill.expired{color:var(--bad)}.pill.insufficient{color:var(--muted)}
+.pill.running{color:var(--accent2)}
+.hero{padding:16px 0 6px}.hero h1{font-size:24px;font-weight:800;line-height:1.15}.hero p{color:var(--muted);margin:8px 0 0}
 .drop{border:1.5px dashed var(--line);border-radius:14px;padding:20px;text-align:center;color:var(--muted);cursor:pointer;transition:border-color .2s,background .2s}
 .drop:hover,.drop.over{border-color:var(--accent);background:rgba(45,212,191,.06)}
 .addopts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.addopts .card{margin:0}
@@ -147,7 +160,7 @@ details summary{cursor:pointer;color:var(--accent2);font-size:13px;margin-top:8p
 .pathbox{margin-top:14px;padding:12px;border-radius:14px;background:var(--panel2)}
 #listwrap{overflow:auto;flex:1;padding:0 12px calc(14px + var(--sab))}
 .kb{width:38px;height:38px;border-radius:11px;background:var(--kb);border-inline-start:3px solid var(--kc,#3987e5);color:var(--kc,#3987e5);display:flex;align-items:center;justify-content:center;flex:none}
-.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.22em}.i.l{margin-right:.4em}.i.r{margin-left:.4em}.ki{vertical-align:-3px}.fchip .ki{margin-inline-end:2px}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.22em}.i.l{margin-inline-end:.4em}.i.r{margin-inline-start:.4em}.ki{vertical-align:-3px}.fchip .ki{margin-inline-end:2px}
 .ev .kb{width:34px;height:34px;font-size:16px}
 @media(min-width:900px){#panel{left:14px;right:auto;width:420px;bottom:0}:root[dir=rtl] #panel{left:auto;right:14px}}
 .scrub{padding:10px 16px 6px;border-bottom:1px solid var(--line)}
@@ -182,7 +195,7 @@ details summary{cursor:pointer;color:var(--accent2);font-size:13px;margin-top:8p
 .legend .lg{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 /* results dashboard */
 .rtabs{display:flex;gap:0;margin:0 14px 8px;background:var(--panel2);border-radius:12px;padding:3px;position:relative}
-.rtabs::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 2);border-radius:10px;background:var(--panel);box-shadow:0 1px 3px var(--shadow);transform:translateX(calc(var(--i,0) * 100%));transition:transform .4s cubic-bezier(.16,1,.3,1)}
+.rtabs::before{content:"";position:absolute;top:3px;bottom:3px;inset-inline-start:3px;width:calc((100% - 6px) / 2);border-radius:10px;background:var(--panel);box-shadow:0 1px 3px var(--shadow);transform:translateX(calc(var(--i,0) * 100%));transition:transform .4s cubic-bezier(.16,1,.3,1)}
 .rtabs button{flex:1;border:0;background:none;color:var(--muted);font-weight:600;padding:8px;border-radius:10px;cursor:pointer;position:relative;transition:color .25s}.rtabs button.on{color:var(--text)}
 .stats{flex:1;overflow:auto;padding:4px 14px calc(18px + var(--sab));position:relative}
 .vhero{padding:10px 4px 14px}.hero-n{font-size:64px;font-weight:700;line-height:1;letter-spacing:-1px}.hero-l{font-size:16px;margin:6px 0 4px;color:var(--text)}
@@ -377,6 +390,7 @@ details summary{cursor:pointer;color:var(--accent2);font-size:13px;margin-top:8p
   <nav class="tabs" id="tabs" style="display:none"><span class="tabind"></span><div class="tabbtns"></div></nav>
 </div>
 <div id="overlays"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -1102,6 +1116,74 @@ const AR_STR = {
   "No activity yet": "ما في نشاط لسه",
   "none": "لا شيء",
   "Counts only: nobody's places, paths or connections. Map tiles load from OpenFreeMap straight to each phone or browser, so they aren't counted here; Opened counts results whose map was opened.": "أعداد بس: ما في أماكن ولا مسارات ولا علاقات لأي حد. بلاطات الخريطة تتحمّل من OpenFreeMap مباشرة لكل جوال أو متصفح، فما تنحسب هنا؛ و«اللي انفتحت» تعدّ النتائج اللي انفتحت خريطتها.",
+  "Add a new timeline": "أضف خط زمني جديد",
+  "Import a file": "استيراد ملف",
+  "To grow a timeline you already have, use Add a file or Scan photos on its card below.": "عشان تكبّر خط زمني عندك، استخدم «أضف ملف» أو «افحص الصور» من بطاقته تحت.",
+  "Your timelines": "خطوطك الزمنية",
+  "Points far apart only moments apart. Usually a bad GPS fix, or a photo whose saved place is wrong.": "نقاط بعيدة عن بعض وبينها لحظات بس. غالبًا نقطة GPS غلط، أو صورة مكانها المحفوظ غلط.",
+  "Ruler-straight runs over 1.5 km. Often a flight, or a gap the recording app filled in with a straight line.": "مقاطع مستقيمة زي المسطرة أطول من 1.5 كم. غالبًا رحلة طيران، أو فجوة وصلها التطبيق بخط مستقيم.",
+  "Stretches at exactly the same speed, as a route played back by a mock-location app would be.": "مقاطع بنفس السرعة بالضبط، زي مسار يشغّله تطبيق موقع وهمي.",
+  "Location fixes arrive on a perfectly even clock, which real phones rarely do.": "نقاط الموقع توصل بتوقيت منتظم تمامًا، والجوالات الحقيقية نادرًا تسوي كده.",
+  "Many points share the same time.": "نقاط كثيرة لها نفس الوقت.",
+  "Coordinates have fewer decimals than real GPS fixes.": "الإحداثيات فيها خانات عشرية أقل من نقاط GPS الحقيقية.",
+  "Nearly every fix reports the same accuracy.": "تقريبًا كل نقطة تبيّن نفس الدقة.",
+  "Someone else uploaded the same timeline. Nothing to fix on your side if it's yours.": "شخص ثاني رفع نفس الخط الزمني. ما في شيء يتصلّح من عندك لو هو لك.",
+  "There are too few points to judge.": "النقاط قليلة ما تكفي للحكم.",
+  "Timeline {n}": "خط زمني {n}",
+  "Source": "المصدر",
+  "Sources ({n})": "المصادر ({n})",
+  "Scan photos": "افحص الصور",
+  "View on map": "عرض على الخريطة",
+  "Export": "تصدير",
+  "Anomalies ({n})": "حاجات غريبة ({n})",
+  "These lower the trust level the other person sees after a check. Nothing is changed in your timeline.": "هذي تنزّل مستوى الثقة اللي يشوفه الشخص الثاني بعد المقارنة. ما يتغيّر شيء في خطك الزمني.",
+  "What you can do: find it on the map. If one source is wrong, delete this timeline and build it again without that source.": "اللي تقدر تسويه: دوّر عليها في الخريطة. لو مصدر واحد غلط، احذف هذا الخط الزمني وابنه من جديد بدون ذاك المصدر.",
+  "What you can do: add more of your own data (another app or your photos).": "اللي تقدر تسويه: أضف بيانات ثانية من عندك (تطبيق ثاني أو صورك).",
+  "No action needed.": "ما يحتاج شيء.",
+  "Find on map": "دوّر عليها في الخريطة",
+  "Add a source": "أضف مصدر",
+  "Home & work areas ({n})": "مناطق البيت والدوام ({n})",
+  "Delete timeline": "احذف الخط الزمني",
+  "Send a request to a username. They must accept before anything can be compared.": "أرسل طلب لاسم مستخدم. لازم يقبل قبل ما يتقارن أي شيء.",
+  "Or send a request by username": "أو أرسل طلب باسم المستخدم",
+  "Pick who to check with. The check runs once you both agree.": "اختر مين تقارن معه. تبدأ المقارنة لما توافقوا الاثنين.",
+  "Run a check": "ابدأ مقارنة",
+  "Run another check": "ابدأ مقارنة ثانية",
+  "Check again with anyone you're connected to, or connect with someone new.": "قارن مرة ثانية مع أي شخص مرتبط فيه، أو اربط مع شخص جديد.",
+  "Replay the tutorial": "أعد عرض الشرح",
+  "Server version": "نسخة السيرفر",
+  "Results deleted after": "النتائج تتحذف بعد",
+  "Date range (optional)": "الفترة (اختياري)",
+  "Check with": "قارن مع",
+  "You're not connected to anyone yet. Connect with someone on People first.": "ما ربطت حسابك بأحد لسه. اربط مع شخص من الأشخاص أولًا.",
+  "Slide up / down": "اسحب لفوق / لتحت",
+  "Hold still": "ثبّت",
+  "Appearance": "المظهر",
+  "Timeline storage": "تخزين الخطوط الزمنية",
+  "Delete my timelines after": "احذف خطوطي الزمنية بعد",
+  "Date bar": "شريط التاريخ",
+  "How to zoom from years into months and days while dragging along the date bar in My timeline.": "كيف تقرّب من السنين للشهور والأيام وأنت تسحب على شريط التاريخ في خطي الزمني.",
+  "Hold for": "ثبّت لمدة",
+  "Import a timeline to browse where you've been, by year, month and day.": "استورد خط زمني عشان تتصفح الأماكن اللي رحتها، بالسنة والشهر واليوم.",
+  "Have I been here?": "هل زرت هذا المكان؟",
+  "Search a place, or tap a point on the map above.": "ابحث عن مكان، أو اضغط على نقطة في الخريطة فوق.",
+  "Place search uses OpenStreetMap and sends your search text there.": "البحث عن المكان يستخدم OpenStreetMap ويرسل له النص اللي تكتبه.",
+  "Sign out?": "تسجّل خروج؟",
+  "You can sign back in, or into a different account, at any time.": "تقدر ترجع تسجّل دخولك، أو بحساب ثاني، في أي وقت.",
+  "Include this area?": "تضمّن هذي المنطقة؟",
+  "Crossings inside it will no longer be hidden from future checks.": "التقاطعات اللي داخلها ما راح تنخفي من المقارنات الجاية.",
+  "Include": "تضمين",
+  "Delete this timeline?": "تحذف هذا الخط الزمني؟",
+  "It's removed from the server now. Checks already finished keep their results.": "يتحذف من السيرفر الآن. المقارنات اللي خلصت قبل تحتفظ بنتائجها.",
+  "Timeline deleted": "انحذف الخط الزمني",
+  "Block this user?": "تحظر هذا المستخدم؟",
+  "They won't be able to send you requests. They aren't told.": "ما راح يقدر يرسل لك طلبات، وما راح يعرف إنك حظرته.",
+  "Block": "حظر",
+  "Remove this connection?": "تشيله من قائمتك؟",
+  "Any checks and results with this person are deleted too.": "أي مقارنات ونتائج مع هذا الشخص تتحذف معه.",
+  "Choose who to check with": "اختر مين تقارن معه",
+  "Delete this check?": "تحذف هذي المقارنة؟",
+  "Its results are deleted for both of you.": "نتائجها تتحذف عند الاثنين.",
 /*AR:end*/
 };
 const t = (s, p) => { const r = (RTL && AR_STR[s]) || s; return p ? r.replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? p[k] : m)) : r; };
@@ -1168,8 +1250,27 @@ async function api(path, { method = "GET", body, form } = {}) {
   return j;
 }
 function toast(msg, isErr) {
-  const t = document.createElement("div"); t.className = "toast" + (isErr ? " err" : ""); t.textContent = msg;
-  document.body.appendChild(t); setTimeout(() => t.remove(), isErr ? 5000 : 2600);
+  // One toast at a time, like the app; announced to screen readers.
+  const box = $("#toasts"); box.innerHTML = "";
+  const el = document.createElement("div"); el.className = "toast" + (isErr ? " err" : ""); el.textContent = msg;
+  box.appendChild(el); setTimeout(() => el.remove(), isErr ? 5000 : 2600);
+}
+const clearToasts = () => { const b = $("#toasts"); if (b) b.innerHTML = ""; };
+// In-page confirm worded like the app's dialogs; resolves true when confirmed.
+function ask(title, text, ok, bad = true) {
+  return new Promise(res => {
+    const prev = document.activeElement, bg = document.createElement("div"), d = document.createElement("div");
+    bg.className = "sheet-bg on"; bg.style.zIndex = 60;
+    d.className = "dialog"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "dlg_t");
+    d.innerHTML = `<h2 id="dlg_t" style="font-size:18px">${esc(title)}</h2>${text ? `<p class="muted" style="margin:8px 0 0">${esc(text)}</p>` : ""}
+      <div class="row" style="gap:8px;margin-top:18px;justify-content:flex-end"><button class="btn ghost" data-r="0">${t("Cancel")}</button><button class="btn${bad ? " bad" : ""}" data-r="1">${esc(ok)}</button></div>`;
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } else if (e.key === "Tab") { const f = [...d.querySelectorAll("button")], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } };
+    const done = v => { bg.remove(); d.remove(); document.removeEventListener("keydown", key, true); if (prev && prev.focus && document.contains(prev)) prev.focus(); res(v); };
+    d.onclick = e => { const b = e.target.closest("[data-r]"); if (b) done(b.dataset.r === "1"); };
+    bg.onclick = () => done(false);
+    document.addEventListener("keydown", key, true);
+    document.body.append(bg, d); d.querySelector('[data-r="1"]').focus();
+  });
 }
 const run = async (fn) => { try { return await fn(); } catch (e) { toast(e.message, true); } };
 
@@ -1250,7 +1351,7 @@ async function boot() {
   const pm = location.pathname.match(/^\/pair\/([A-Za-z0-9]{6,16})/);   // an invite link: /pair/CODE
   if (pm) { try { sessionStorage.setItem("cp_pair", pm[1].toUpperCase()); } catch (e) { /* private mode */ } history.replaceState(null, "", "/"); }
   state.cfg = await fetch("/api/config").then(r => r.json()).catch(() => ({}));
-  if (state.token) { try { state.user = await api("/api/me"); } catch (e) { state.token = null; } }
+  if (state.token) { try { state.user = await api("/api/me"); clearToasts(); } catch (e) { state.token = null; } }
   if (!state.user) { renderAuth(); if (!welcomeSeen()) showWelcome(); return; }
   $("#header").style.display = ""; $("#tabs").style.display = ""; document.body.classList.remove("authmode");
   await refreshAll(); renderTabs(); render();
@@ -1414,11 +1515,11 @@ function builderCard() {
       <div class="fchips">${SOURCES.map(s => `<button class="fchip${s.id === src.id ? " on" : ""}" data-act="addsrc" data-s="${s.id}">${esc(s.name)}</button>`).join("")}</div>
       <div class="guide"><div class="muted small">${esc(src.name)} · ${esc(src.what)}</div><ol>${src.steps.map(x => `<li>${x}</li>`).join("")}</ol>
         <a class="small" href="${GUIDE_BASE}${GUIDE_PAGE[src.id] || "Home"}.md" target="_blank" rel="noopener">${t("Full guide with pictures")}</a></div>
-      <label class="drop" id="drop" style="display:block;margin:0"><input id="file" type="file" accept="${ACCEPT}" multiple hidden>
+      <label class="drop" id="drop" style="display:block;margin:0"><input id="file" class="sr" type="file" accept="${ACCEPT}" multiple>
         <div style="color:var(--accent);line-height:0">${ico("folder", 30)}</div><div><b>${t("Choose file(s)")}</b></div><div class="small">${t("One file, several, or a .zip")}</div></label>` : ""}
     ${pane === "photos" ? `
       <p class="muted small" style="margin:12px 0">${t("CrossPaths reads the GPS position and time saved inside each photo, right here in your browser. Only those points are uploaded, never the photos. Screenshots and photos sent through chat apps usually have no location.")}</p>
-      <label class="drop" id="pdrop" style="display:block;margin:0"><input id="pfile" type="file" accept="image/jpeg,image/heic,image/heif,image/*" multiple hidden>
+      <label class="drop" id="pdrop" style="display:block;margin:0"><input id="pfile" class="sr" type="file" accept="image/jpeg,image/heic,image/heif,image/*" multiple>
         <div style="color:var(--accent);line-height:0">${ico("photos", 30)}</div><div><b>${t("Choose photos")}</b></div><div class="small">${t("Select as many as you like")}</div></label>
       <p class="muted small" style="margin:10px 0 0">${t("On an Android phone the CrossPaths app can scan your whole library in one go. On iPhone, some browsers remove the location from photos you pick; if none is found, try a computer.")}</p>` : ""}
     ${pane === "mine" ? `<div style="margin-top:12px">${others.map(u => `<label class="pick"><input type="checkbox" data-act="pickup" data-id="${u.id}" ${staged.has(u.id) ? "checked" : ""}><span class="grow"><b>${dateStr(u.from)} ${TO} ${dateStr(u.to)}</b><span class="muted small"> · ${pl("points", u.points)} · ${esc(u.format)}</span></span></label>`).join("")}</div>` : ""}
@@ -1438,11 +1539,12 @@ function renderTimeline() {
   $("#view").innerHTML = `
   <div class="hero"><h1>${t("Import")}</h1><p>${t("Build your timeline from one or more sources. It stays private and is {phrase}.", { phrase: keepPhrase() })} <a href="#" data-act="tab" data-t="account">${t("Change")}</a></p></div>
   ${savedCard()}
-  ${B ? builderCard() : `<div class="addopts">
-    <button class="card addopt" data-act="build" data-p="files"><span class="ico">${ico("folder", 26)}</span><b>${t("Import a timeline")}</b><span class="muted small">${t("Google Maps, Strava, Apple Health, Samsung Health, Garmin, Swarm, GPX, CSV…")}</span></button>
+  ${B ? builderCard() : `<h2 class="sect">${t("Add a new timeline")}</h2><div class="addopts">
+    <button class="card addopt" data-act="build" data-p="files"><span class="ico">${ico("folder", 26)}</span><b>${t("Import a file")}</b><span class="muted small">${t("Google Maps, Strava, Apple Health, Samsung Health, Garmin, Swarm, GPX, CSV…")}</span></button>
     <button class="card addopt" data-act="build" data-p="photos"><span class="ico">${ico("photos", 26)}</span><b>${t("Scan my photos")}</b><span class="muted small">${t("Build one from the place and time saved in your photos.")}</span></button>
-  </div><p class="muted small" style="margin:-2px 4px 6px">${t("You can combine several sources into one timeline, and add more later.")}</p>`}
-  <div id="ulist">${state.uploads.map(uploadCard).join("") || `<p class="muted" style="text-align:center;margin-top:24px">${t("No timeline uploaded yet.")}</p>`}</div>`;
+  </div><p class="muted small" style="margin:-2px 0 6px">${state.uploads.length ? t("To grow a timeline you already have, use Add a file or Scan photos on its card below.") : t("You can combine several sources into one timeline, and add more later.")}</p>`}
+  ${state.uploads.length ? `<h2 class="sect">${state.uploads.length > 1 ? t("Your timelines") : t("Your timeline")}</h2>` : ""}
+  <div id="ulist">${state.uploads.map((u, i) => uploadCard(u, i)).join("") || `<p class="muted" style="text-align:center;margin-top:24px">${t("No timeline uploaded yet.")}</p>`}</div>`;
   const wire = (dropId, inputId, fn) => {
     const drop = $("#" + dropId), file = $("#" + inputId); if (!drop) return;
     file.onchange = () => file.files.length && fn([...file.files]);
@@ -1453,17 +1555,45 @@ function renderTimeline() {
   wire("drop", "file", stageFiles);
   wire("pdrop", "pfile", scanPhotos);
 }
-function uploadCard(u) {
-  const tr = u.trust, zs = u.zones || [];
-  return `<div class="card"><div class="row between"><div class="grow"><h3>${dateStr(u.from)} ${TO} ${dateStr(u.to)}</h3>
-    <div class="muted small">${pl("points", u.points)} · ${hoursLeft(u.expires_at)}</div></div>${pill(tr.level, trustLabel(tr.level))}</div>
-    <div class="small srcs">${srcLine(u)}</div>
-    ${tr.level !== "high" && tr.reasons.length ? `<ul class="muted small" style="margin:8px 0 0;padding:0;padding-inline-start:18px">${tr.reasons.map(r => `<li>${esc(serverMsg(r))}</li>`).join("")}</ul>` : ""}
-    <details><summary>${t("Home &amp; work areas hidden from results ({n})", { n: zs.length })}</summary>
-      <p class="muted small">${t("Any crossing inside these areas is never shown. Remove an area only if you want places there included.")}</p>
-      ${zs.map((z, i) => `<div class="zone"><span>${t("Area {n}", { n: i + 1 })} · <bdi dir="ltr">${z.lat.toFixed(3)}, ${z.lon.toFixed(3)}</bdi> · ${t("{n} m", { n: Math.round(z.radius_m) })}</span><button class="btn ghost sm" data-act="rmzone" data-id="${u.id}" data-i="${i}">${t("Remove")}</button></div>`).join("") || `<div class="muted small">${t("None detected.")}</div>`}</details>
-    <details><summary>${t("Export a copy")}</summary><div style="margin-top:8px">${exportRow(u.id)}</div></details>
-    <div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" data-act="addto" data-id="${u.id}">${ico("plus", 15, "l")}${t("Add source")}</button><button class="btn bad sm" data-act="rmupload" data-id="${u.id}">${t("Delete now")}</button></div></div>`;
+// What each authenticity anomaly means and what to do about it (same table as the app).
+const ANOMALIES = () => [
+  [/impossible jump/i, t("Points far apart only moments apart. Usually a bad GPS fix, or a photo whose saved place is wrong."), { map: true }],
+  [/straight long stretch/i, t("Ruler-straight runs over 1.5 km. Often a flight, or a gap the recording app filled in with a straight line."), { map: true }],
+  [/constant speed/i, t("Stretches at exactly the same speed, as a route played back by a mock-location app would be."), { map: true }],
+  [/regular intervals/i, t("Location fixes arrive on a perfectly even clock, which real phones rarely do."), { add: true }],
+  [/duplicate timestamps/i, t("Many points share the same time."), { add: true }],
+  [/rounded/i, t("Coordinates have fewer decimals than real GPS fixes."), { add: true }],
+  [/identical accuracy/i, t("Nearly every fix reports the same accuracy."), { add: true }],
+  [/different account/i, t("Someone else uploaded the same timeline. Nothing to fix on your side if it's yours."), {}],
+  [/too little data/i, t("There are too few points to judge."), { add: true }],
+];
+const explain = r => { const h = ANOMALIES().find(([re]) => re.test(r)); return h ? { text: h[1], ...h[2] } : { text: null }; };
+function uploadCard(u, idx = 0) {
+  const tr = u.trust, zs = u.zones || [], srcs = u.sources || [];
+  const issues = tr.level !== "high" ? tr.reasons || [] : [];
+  const title = state.uploads.length > 1 ? t("Timeline {n}", { n: idx + 1 }) : t("Your timeline");
+  const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  return `<div class="card"><div class="row between"><h3 class="row grow" style="gap:8px;font-size:17px;font-weight:800;margin:0"><span style="color:var(--accent);line-height:0">${ico("route", 20)}</span>${title}</h3>${pill(tr.level, trustLabel(tr.level))}</div>
+    <div style="font-weight:600;font-size:14px;margin-top:8px">${dateStr(u.from)} ${TO} ${dateStr(u.to)}</div>
+    <div class="muted small" style="margin-top:2px">${pl("points", u.points)} · ${hoursLeft(u.expires_at)}</div>
+    ${srcs.length ? `<div class="overline">${srcs.length === 1 ? t("Source") : t("Sources ({n})", { n: srcs.length })}</div>
+    ${srcs.map(x => `<div class="srcrow">${ico(/photo/i.test(x.label) ? "photos" : "folder", 18)}<span class="grow">${esc(x.label)}${x.files > 1 ? `<span class="muted"> · ${pl("files", x.files)}</span>` : ""}</span><span class="muted small">${t("{n} pts", { n: fmtN(x.points || 0) })}</span></div>`).join("")}` : ""}
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost sm grow" data-act="addto" data-id="${u.id}">${ico("folder", 15, "l")}${t("Add a file")}</button><button class="btn ghost sm grow" data-act="addphotos" data-id="${u.id}">${ico("photos", 15, "l")}${t("Scan photos")}</button></div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn grow" data-act="viewmap" data-id="${u.id}">${ico("map", 17, "l")}${t("View on map")}</button><button class="btn ghost grow" data-act="exportmenu" data-id="${u.id}">${ico("download", 17, "l")}${t("Export")}</button></div>
+    ${issues.length ? `<details class="usec"><summary>${t("Anomalies ({n})", { n: issues.length })}<span style="color:var(--warn);line-height:0">${ico("warning", 17)}</span>${chev}</summary>
+      <p class="muted small" style="margin:6px 0 4px">${t("These lower the trust level the other person sees after a check. Nothing is changed in your timeline.")}</p>
+      ${issues.map((r, k) => { const e = explain(r); return `<div style="padding:8px 0;${k ? "border-top:1px solid var(--line)" : ""}"><div style="font-size:13.5px;font-weight:600">${esc(serverMsg(r))}</div>
+        ${e.text ? `<div class="muted small" style="margin-top:2px">${e.text}</div>` : ""}
+        <div class="muted small" style="margin-top:4px">${e.map ? t("What you can do: find it on the map. If one source is wrong, delete this timeline and build it again without that source.") : e.add ? t("What you can do: add more of your own data (another app or your photos).") : t("No action needed.")}</div>
+        ${e.map || e.add ? `<div class="row" style="gap:8px;margin-top:6px">${e.map ? `<button class="btn ghost sm" data-act="viewmap" data-id="${u.id}">${ico("map", 15, "l")}${t("Find on map")}</button>` : ""}${e.add ? `<button class="btn ghost sm" data-act="addto" data-id="${u.id}">${ico("plus", 15, "l")}${t("Add a source")}</button>` : ""}</div>` : ""}</div>`; }).join("")}</details>` : ""}
+    <details class="usec"><summary>${t("Home & work areas ({n})", { n: zs.length })}${chev}</summary>
+      <p class="muted small" style="margin:6px 0 4px">${t("Any crossing inside these areas is never shown. Remove an area only if you want places there included.")}</p>
+      ${zs.map((z, i) => `<div class="row between"><span class="muted small">${t("Area {n}", { n: i + 1 })} · <bdi dir="ltr">${z.lat.toFixed(3)}, ${z.lon.toFixed(3)}</bdi> · ${t("{n} m", { n: Math.round(z.radius_m) })}</span><button class="tlink small" data-act="rmzone" data-id="${u.id}" data-i="${i}">${t("Remove")}</button></div>`).join("") || `<div class="muted small">${t("None detected.")}</div>`}</details>
+    <div class="ufoot"><button class="tlink bad" data-act="rmupload" data-id="${u.id}">${ico("trash", 16)}${t("Delete timeline")}</button></div></div>`;
+}
+function exportSheet(id) {
+  openSheet(`<h2>${t("Export a copy")}</h2><div style="margin-top:12px">${exportRow(id)}</div>
+    <div class="row" style="margin-top:18px"><button class="btn ghost grow" onclick="closeSheet()">${t("Done")}</button></div>`);
 }
 const sizeStr = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -1575,17 +1705,17 @@ function renderPeople() {
   const out = state.conns.filter(c => c.direction === "outgoing" && c.status === "pending");
   const ok = state.conns.filter(c => c.status === "accepted");
   $("#view").innerHTML = `
-  <div class="hero"><h1>${t("People")}</h1><p>${t("Connect with someone to compare timelines. Nothing is compared until you both agree.")}</p></div>
+  <div class="hero"><h1>${t("People")}</h1><p>${t("Send a request to a username. They must accept before anything can be compared.")}</p></div>
   <div class="card"><h3><span style="color:var(--accent)">${ico("nearby", 20, "l")}</span>${t("Meet in person")}</h3><p class="muted small">${t("With someone right now? Show your code for them to scan in the CrossPaths app, or share the link. You're connected and your paths are checked in one go.")}</p>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn grow" data-act="paircode">${t("Show my code")}</button><button class="btn ghost" data-act="pairenter">${t("Enter a code")}</button></div></div>
-  <p class="muted small" style="margin:14px 4px 0">${t("Or send a request by username - they accept, then either of you starts a check.")}</p>
-  <div class="card"><div class="row"><input type="text" id="handle" dir="ltr" placeholder="@username" autocapitalize="none" autocomplete="off"><button class="btn" data-act="sendreq">${t("Send")}</button></div></div>
-  ${inc.length ? `<h3 style="margin:18px 4px 0">${t("Requests for you")}</h3>` + inc.map(c => `<div class="card"><div class="row between"><div><b>${H(c.other)}</b><div class="muted small">${t("wants to compare timelines")}</div></div>
-     <div class="row"><button class="btn sm" data-act="respond" data-id="${c.id}" data-a="accept">${t("Accept")}</button><button class="btn ghost sm" data-act="respond" data-id="${c.id}" data-a="decline">${t("Decline")}</button></div></div>
-     <div style="margin-top:8px"><a href="#" class="muted small" data-act="respond" data-id="${c.id}" data-a="block">${t("Block this user")}</a></div></div>`).join("") : ""}
-  ${ok.length ? `<h3 style="margin:18px 4px 0">${t("Connections")}</h3>` + ok.map(c => `<div class="card"><div class="row between"><b>${H(c.other)}</b><div class="row">
-      <button class="btn sm" data-act="newcheck" data-id="${c.id}" data-o="${esc(c.other)}">${t("Check paths")}</button><button class="btn ghost sm" data-act="rmconn" data-id="${c.id}">${t("Remove")}</button></div></div></div>`).join("") : ""}
-  ${out.length ? `<h3 style="margin:18px 4px 0">${t("Waiting for a reply")}</h3>` + out.map(c => `<div class="card row between"><b>${H(c.other)}</b>${pill("pending", STATUS.pending)}</div>`).join("") : ""}
+  <p class="muted" style="font-size:13px;margin:14px 0 2px">${t("Or send a request by username")}</p>
+  <div class="card"><div class="row"><input type="text" id="handle" dir="ltr" placeholder="@username" aria-label="${t("Username")}" autocapitalize="none" autocomplete="off"><button class="btn" data-act="sendreq">${t("Send")}</button></div></div>
+  ${inc.length ? `<h2 class="sect">${t("Requests for you")}</h2>` + inc.map(c => `<div class="card"><b>${H(c.other)}</b><div class="muted" style="font-size:13px;margin-top:2px">${t("wants to compare timelines")}</div>
+     <div class="row" style="gap:8px;margin-top:10px"><button class="btn grow" data-act="respond" data-id="${c.id}" data-a="accept">${t("Accept")}</button><button class="btn ghost grow" data-act="respond" data-id="${c.id}" data-a="decline">${t("Decline")}</button></div>
+     <button class="tlink mute small" style="margin-top:4px" data-act="respond" data-id="${c.id}" data-a="block">${t("Block this user")}</button></div>`).join("") : ""}
+  ${ok.length ? `<h2 class="sect">${t("Connections")}</h2>` + ok.map(c => `<div class="card"><div class="row between"><b>${H(c.other)}</b><div class="row" style="gap:8px">
+      <button class="btn" data-act="newcheck" data-id="${c.id}" data-o="${esc(c.other)}">${t("Check paths")}</button><button class="btn ghost" data-act="rmconn" data-id="${c.id}">${t("Remove")}</button></div></div></div>`).join("") : ""}
+  ${out.length ? `<h2 class="sect">${t("Waiting for a reply")}</h2>` + out.map(c => `<div class="card row between"><b>${H(c.other)}</b>${pill("pending", STATUS.pending)}</div>`).join("") : ""}
   ${!state.conns.length ? `<p class="muted" style="text-align:center;margin-top:24px">${t("No connections yet.")}</p>` : ""}`;
 }
 
@@ -1697,16 +1827,13 @@ function heroState(j) {
   const b = (act, label, extra = "", ghost) => `<button class="btn${ghost ? " ghost" : ""}" data-act="${act}" ${extra}>${label}</button>`;
   const inc = state.conns.find(c => c.direction === "incoming" && c.status === "pending");
   if (j.review) { const x = `data-id="${j.review.id}"`; return [t("{who} wants to check paths", { who: H(j.review.other) }), t("Agree, and the check runs straight away. They'll only see when and roughly where you crossed."), b("review", t("Review"), x), `data-act="review" ${x}`]; }
-  if (j.has.upload && j.fresh.length) {
-    const who = j.fresh.slice(0, 3), x = c => `data-id="${c.id}" data-o="${esc(c.other)}"`;
-    return [t("Did your paths ever cross?"), j.fresh.length === 1 ? t("Tap to ask {who}. The check runs once you both agree.", { who: H(who[0].other) }) : t("Pick someone. The check runs once you both agree."),
-      who.map(c => b("newcheck", t("Check with {who}", { who: H(c.other) }), x(c))).join("") + (j.fresh.length > 3 ? b("tab", t("More people"), 'data-t="people"', true) : ""), `data-act="newcheck" ${x(who[0])}`];
-  }
-  if (j.running) return [t("Checking…"), `<span class="pulse-dot"></span>&nbsp; ${t("Finding where your paths crossed with {who}.", { who: H(j.running.other) })}`, "", `data-act="tab" data-t="checks"`];
+  if (j.has.upload && j.fresh.length)
+    return [t("Did your paths ever cross?"), t("Pick who to check with. The check runs once you both agree."), b("newcheck", t("Run a check")), `data-act="newcheck"`];
+  if (j.running) return [t("Checking…"), `<span class="pulse-dot"></span>&nbsp; ${t("Finding where your paths crossed with {who}.", { who: H(j.running.other) })}`, b("newcheck", t("Run another check"), "", true), `data-act="tab" data-t="checks"`];
   if (!j.has.upload) return [t("Import your timeline first"), t("Then connect with someone and see if your paths ever crossed."), b("tab", t("Import"), 'data-t="uploads"'), `data-act="tab" data-t="uploads"`];
   if (!j.has.connect) return [inc ? t("{who} wants to connect", { who: H(inc.other) }) : t("Connect with someone"), inc ? t("Accept their request, then check where your paths crossed.") : t("Send a request by username or meet in person, then run a check together."), b("tab", inc ? t("See request") : t("Find people"), 'data-t="people"'), `data-act="tab" data-t="people"`];
-  if (j.waiting) return [t("Waiting for {who}", { who: H(j.waiting.other) }), t("The check runs as soon as they agree."), "", `data-act="tab" data-t="checks"`];
-  return [t("Did our paths ever cross?"), t("You've checked with everyone you're connected to. Connect with someone new to check again."), b("tab", t("Find people"), 'data-t="people"', true), `data-act="tab" data-t="people"`];
+  if (j.waiting) return [t("Waiting for {who}", { who: H(j.waiting.other) }), t("The check runs as soon as they agree."), b("newcheck", t("Run another check"), "", true), `data-act="tab" data-t="checks"`];
+  return [t("Did our paths ever cross?"), t("Check again with anyone you're connected to, or connect with someone new."), b("newcheck", t("Run a check")) + b("tab", t("Find people"), 'data-t="people"', true), `data-act="newcheck"`];
 }
 function renderChecks() {
   const play = HERO.play && !reduceMotion(), j = journey(), [title, text, acts, tap] = heroState(j);
@@ -1727,7 +1854,7 @@ function checkRow(c) {
   else if (c.status === "failed") more = esc(c.error ? serverMsg(c.error) : t("Something went wrong. Import again and retry."));
   const acts = (c.status === "done" ? `<button class="btn sm" data-act="results" data-id="${c.id}">${t("View crossings")}</button>` : "")
     + (mine ? `<button class="btn sm" data-act="review" data-id="${c.id}">${t("Review")}</button>` : "")
-    + `<button class="btn ghost sm" data-act="rmcheck" data-id="${c.id}">${ico("trash", 15)} ${t("Delete")}</button>`;
+    + `<button class="btn ghost sm" data-act="rmcheck" data-id="${c.id}">${t("Delete")}</button>`;
   const open = OPEN_CHECKS.has(c.id);
   return `<div class="crow${open ? " open" : ""}" data-cid="${c.id}"><button class="chead" data-act="ctoggle" data-id="${c.id}" aria-expanded="${open}">
       <span class="cav">${esc(c.other.slice(0, 1))}</span><span class="grow"><b>${H(c.other)}</b><span class="muted small">${short}</span></span>
@@ -1747,31 +1874,52 @@ function toggleCheck(id) {
 /* ---------- account tab ---------- */
 function renderAccount() {
   const u = state.user || {};
-  $("#view").innerHTML = `<div class="hero"><h1>${t("Account")}</h1><p>${t("Signed in as")} <b>${H(u.handle || "")}</b></p></div>
-    <div class="card">${settingsBody()}</div>
-    <button class="btn ghost" style="width:100%;margin-top:6px" data-act="welcome">${ico("help", 17, "l")}${t("Show the tutorial again")}</button>
-    <button class="btn ghost" style="width:100%;margin-top:8px" data-act="logout">${t("Sign out")}</button>
-    <p class="muted small" style="text-align:center;margin:18px 0 0">${t("CrossPaths server {v}", { v: esc(state.cfg.version || "?") })}</p>`;
+  const c = state.cfg;
+  $("#view").innerHTML = `<div class="hero"><h1>${t("Account")}</h1></div>
+    <div class="card"><div class="muted small">${t("Signed in as")}</div><div style="font-size:17px;font-weight:700;margin-top:2px">${H(u.handle || "")}</div>
+      <button class="btn ghost" style="width:100%;margin-top:14px" data-act="welcome">${ico("help", 17, "l")}${t("Replay the tutorial")}</button>
+      <button class="btn bad" style="width:100%;margin-top:10px" data-act="logout">${t("Sign out")}</button></div>
+    ${settingsBody(true)}
+    <div class="card"><div class="acct-row"><span class="muted">${t("Server version")}</span><span>${esc(c.version || "—")}</span></div>
+      <div class="acct-row"><span class="muted">${t("Results deleted after")}</span><span>${c.results_ttl_days ? pl("days", c.results_ttl_days) : "—"}</span></div></div>`;
   wireSettings($("#view"));
 }
 
 /* ---------- sheets ---------- */
+let sheetOpener = null;
 function openSheet(html) {
-  closeSheet(true);
+  const opener = $("#sheet") ? sheetOpener : document.activeElement;
+  closeSheet(true); sheetOpener = opener;
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.id = "sbg";
   const sh = document.createElement("div"); sh.className = "sheet"; sh.id = "sheet"; sh.innerHTML = `<div class="grip"></div>` + html;
+  sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.tabIndex = -1;
+  const h = sh.querySelector("h2"); if (h) { h.id = h.id || "sheet_t"; sh.setAttribute("aria-labelledby", h.id); }
   bg.onclick = () => closeSheet(); $("#overlays").append(bg, sh);
-  requestAnimationFrame(() => { bg.classList.add("on"); sh.classList.add("on"); });
+  requestAnimationFrame(() => { bg.classList.add("on"); sh.classList.add("on"); sh.focus({ preventScroll: true }); });
 }
+// Esc closes the open sheet and Tab stays inside it.
+document.addEventListener("keydown", e => {
+  const sh = $("#sheet"); if (!sh || document.querySelector(".dialog")) return;
+  if (e.key === "Escape") { e.preventDefault(); return closeSheet(); }
+  if (e.key !== "Tab") return;
+  const f = [...sh.querySelectorAll("button,input,select,textarea,a[href],[tabindex='0']")].filter(x => !x.disabled && x.offsetParent !== null);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  else if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); }
+  else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+});
 function closeSheet(instant) {
   if (typeof stopPairPoll === "function") stopPairPoll();
   if (typeof stopRoadsPoll === "function") stopRoadsPoll();
   const bg = $("#sbg"), sh = $("#sheet"); if (!sh) return;
+  const back = sheetOpener; sheetOpener = null;
+  if (!instant && back && back.focus && document.contains(back)) setTimeout(() => back.focus({ preventScroll: true }), 0);
   if (instant) { bg.remove(); sh.remove(); return; }
   bg.classList.remove("on"); sh.classList.remove("on"); setTimeout(() => { bg.remove(); sh.remove(); }, 320);
 }
 const uploadOptions = () => state.uploads.length ? state.uploads.map(u => `<option value="${u.id}">${dateStr(u.from)} ${TO} ${dateStr(u.to)} · ${t("{n} pts", { n: u.points.toLocaleString(UI_LOCALE) })}</option>`).join("") : "";
-const dateRow = () => `<div class="row" style="gap:8px"><div class="grow"><label>${t("From (optional)")}</label><input type="date" id="d_from"></div><div class="grow"><label>${t("To (optional)")}</label><input type="date" id="d_to"></div></div>`;
+const dateRow = () => `<label>${t("Date range (optional)")}</label><div class="row" style="gap:8px"><input type="date" id="d_from" aria-label="${t("From (optional)")}"><span class="muted">–</span><input type="date" id="d_to" aria-label="${t("To (optional)")}"></div>`;
 function readDates() {
   const f = $("#d_from").value, t = $("#d_to").value;
   return { date_from: f ? new Date(f + "T00:00:00").getTime() / 1000 : null, date_to: t ? new Date(t + "T23:59:59").getTime() / 1000 : null };
@@ -1780,17 +1928,23 @@ const shareNote = () => `<p class="muted small">${t("They will only see <b>when 
 
 function newCheckSheet(connId, other) {
   if (!state.uploads.length) { switchTab("uploads"); return toast(t("Upload your timeline first"), true); }
-  openSheet(`<h2>${t("Check paths with {who}", { who: H(other) })}</h2>${shareNote()}
-    <label>${t("Your timeline")}</label><select id="c_up">${uploadOptions()}</select>
+  // Without a person (the Checks tab's "Run a check"), pick one here, like the app.
+  const people = state.conns.filter(c => c.status === "accepted"), pick = !connId;
+  openSheet(`<h2>${pick ? t("Run a check") : t("Check paths with {who}", { who: H(other) })}</h2>${shareNote()}
+    ${pick ? `<label>${t("Check with")}</label>${people.length ? `<div class="pchips" id="c_who" role="radiogroup">${people.map(c => `<button class="pchip" role="radio" aria-checked="false" data-cid="${c.id}">${H(c.other)}</button>`).join("")}</div>`
+      : `<p class="muted">${t("You're not connected to anyone yet. Connect with someone on People first.")}</p>`}` : ""}
+    <label for="c_up">${t("Your timeline")}</label><select id="c_up">${uploadOptions()}</select>
     ${dateRow()}
-    <div class="row" style="margin-top:18px"><button class="btn grow" data-act="createcheck" data-id="${connId}">${t("Send request &amp; agree")}</button></div>`);
+    <div class="row" style="margin-top:18px"><button class="btn grow" id="c_go" data-act="createcheck" data-id="${connId || ""}">${t("Send request &amp; agree")}</button></div>`);
+  const who = $("#c_who");
+  if (who) who.onclick = e => { const b = e.target.closest("[data-cid]"); if (!b) return; who.querySelectorAll(".pchip").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); $("#c_go").dataset.id = b.dataset.cid; };
 }
 function reviewSheet(c) {
   if (!state.uploads.length) { closeSheet(); switchTab("uploads"); return toast(t("Upload your timeline first, then come back"), true); }
   openSheet(`<h2>${t("{who} wants to check paths", { who: H(c.other) })}</h2>${shareNote()}
     <p class="muted small">${t("Nothing runs until you agree.")}</p>
     <label>${t("Your timeline")}</label><select id="c_up">${uploadOptions()}</select>${dateRow()}
-    <div class="row" style="margin-top:18px"><button class="btn grow" data-act="consent" data-id="${c.id}">${t("Agree &amp; run")}</button><button class="btn ghost" data-act="declinecheck" data-id="${c.id}">${t("Decline")}</button></div>`);
+    <div class="row" style="margin-top:18px"><button class="btn grow" data-act="consent" data-id="${c.id}">${t("Agree &amp; run")}</button><button class="btn ghost grow" data-act="declinecheck" data-id="${c.id}">${t("Decline")}</button></div>`);
 }
 
 /* ---------- results + map ---------- */
@@ -1844,7 +1998,7 @@ const isArabic = () => RTL;
 const placeOf = e => (isArabic() && e.place_ar) ? e.place_ar : (e.place || "");
 const markOf = e => (isArabic() && e.landmark_ar) ? e.landmark_ar : (e.landmark || "");
 const cityOf = e => { const p = placeOf(e); const i = p.lastIndexOf(isArabic() && e.place_ar ? "،" : ","); return (i >= 0 ? p.slice(i + 1) : p).trim(); };
-const whereText = e => [markOf(e), placeOf(e)].filter(Boolean).join(" · ") || (Number.isFinite(e.lat) && Number.isFinite(e.lon) ? `${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}` : t("Unnamed area"));
+const whereText = e => [markOf(e), placeOf(e)].filter(Boolean).join(" · ") || (Number.isFinite(e.lat) && Number.isFinite(e.lon) ? `\u202A${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}\u202C` : t("Unnamed area"));
 const DUR_STEPS = [0, 5, 15, 30, 60];
 const freshFilters = () => ({ kinds: new Set(Object.keys(KIND)), year: null, city: null, place: null, minDur: 0, q: "", inView: false, sort: "new" });
 
@@ -1878,6 +2032,7 @@ async function openResults(id) {
     $("#sortsel").onchange = () => { M.f.sort = $("#sortsel").value; applyFilters(); };
   }
   $("#list").onclick = e => { const r = e.target.closest(".ev"); if (r) selectEvent(+r.dataset.i, true); };
+  $("#list").onkeydown = e => { const r = e.target.closest(".ev"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectEvent(+r.dataset.i, true); } };
   wireSheet();
   $("#fitbtn").onclick = () => (M.sel >= 0 ? frameEvent(M.ev[M.sel]) : frameAll());
   document.querySelectorAll(".rtabs button").forEach(b => { b.onclick = () => showTab(b.dataset.rt); });
@@ -2030,9 +2185,9 @@ function statsHtml(st, chk) {
       st.wdays.map((v, d) => [WEEKDAYS_LONG[d], v]), [t("Day"), t("Crossings")])}
   <div class="vcard"><h3>${t("Highlights")}</h3>
     ${[[t("Longest"), st.longest, `~${fmtHours(st.longest.duration_min)}`], [t("First"), st.first, ""], [t("Most recent"), st.last, ""]]
-      .map(([label, e, extra]) => `<button class="hl" data-sev="${e.i}"><span class="hl-l">${label}</span><span class="hl-m"><b>${esc(whereText(e))}</b><span class="muted small">${esc(fmtDay(new Date(e.t0 * 1000)))} · ${fmtTime(new Date(e.t0 * 1000))}${extra ? " · " + extra : ""}</span></span><span class="muted">›</span></button>`).join("")}
+      .map(([label, e, extra]) => `<button class="hl" data-sev="${e.i}"><span class="hl-l">${label}</span><span class="hl-m"><b>${esc(whereText(e))}</b><span class="muted small">${esc(fmtDay(new Date(e.t0 * 1000)))} · ${fmtTime(new Date(e.t0 * 1000))}${extra ? " · " + extra : ""}</span></span><span class="muted">${ico("next", 16, "flip")}</span></button>`).join("")}
   </div>
-  <button class="btn" style="width:100%;margin:6px 0 18px" data-tabto="map">See all ${st.count} on the map${ico("forward", 17, "r")}</button>`;
+  <button class="btn" style="width:100%;margin:6px 0 18px" data-tabto="map">${t("See all {n} on the map", { n: st.count })}${ico("forward", 17, "r flip")}</button>`;
 }
 
 function wireStats() {
@@ -2094,18 +2249,21 @@ function wireHScroll(root) {
 
 /* ---- settings: theme + how long uploads are kept ---- */
 const keepNote = h => !h ? t("Your timelines stay on this server, encrypted, until you delete them on the Import tab.") : t("Each timeline is deleted {when} after you upload it. Choosing a shorter time also deletes older ones straight away.", { when: keepLabel(h) });
-function settingsBody() {
+function settingsBody(cards) {
   const p = themePref(), u = state.user || {}, opts = state.cfg.upload_keep_options || [state.cfg.upload_ttl_hours || 24];
   const keep = u.upload_keep_hours, note = keepNote;
-  return `<label>${t("Language")}</label><div class="seg" id="thlang" style="margin-top:0">${[["system", t("System")], ["en", "English"], ["ar", "العربية"]].map(([k, l]) => `<button data-lang="${k}" class="${langPref() === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <label>${t("Accent colour")}</label><div class="swatches" id="thacc">${Object.entries(ACCENTS).map(([k, a]) => `<button class="sw2${p.accent === k ? " on" : ""}" data-acc="${k}" style="--c:${a.dark[0]};--c2:${a.light[0]}" aria-label="${t(a.name)}" title="${t(a.name)}"></button>`).join("")}</div>
-    <label style="margin-top:18px">${t("Keep my uploaded timelines")}</label>${hsRow(opts.map(h => `<button class="fchip${h === keep ? " on" : ""}" data-keep="${h}">${keepLabel(h)}</button>`).join(""), 'id="keepopts"')}
+  // On the Account tab: the app's titled cards. In the settings sheet: one list.
+  const H3 = (x, first) => cards ? `${first ? "" : "</div>"}<div class="card"><h3>${x}</h3>` : `<label${first ? "" : ' style="margin-top:18px"'}>${x}</label>`;
+  const gest = [["pull", cards ? t("Slide up / down") : t("Sliding up")], ["hold", cards ? t("Hold still") : t("Holding still")], ["both", t("Both")]];
+  return `${H3(t("Language"), true)}<div class="seg" id="thlang" style="margin-top:${cards ? "12px" : "0"}">${[["system", t("System")], ["en", "English"], ["ar", "العربية"]].map(([k, l]) => `<button data-lang="${k}" class="${langPref() === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${cards ? `${H3(t("Appearance"))}<div class="muted small" style="margin:6px 0 8px">${t("Accent colour")}</div>` : `<label>${t("Accent colour")}</label>`}<div class="swatches" id="thacc">${Object.entries(ACCENTS).map(([k, a]) => `<button class="sw2${p.accent === k ? " on" : ""}" data-acc="${k}" style="--c:${a.dark[0]};--c2:${a.light[0]}" aria-label="${t(a.name)}" title="${t(a.name)}"></button>`).join("")}</div>
+    ${cards ? `${H3(t("Timeline storage"))}<label>${t("Delete my timelines after")}</label>` : `<label style="margin-top:18px">${t("Keep my uploaded timelines")}</label>`}${hsRow(opts.map(h => `<button class="fchip${h === keep ? " on" : ""}" data-keep="${h}">${keepLabel(h)}</button>`).join(""), 'id="keepopts"')}
     <p class="muted small" id="keepnote" style="margin:8px 0 0">${note(keep)}</p>
-    <label style="margin-top:18px">${t("My map date bar: zoom in by")}</label><div class="seg" id="scgest" style="margin-top:0">${[["pull", t("Sliding up")], ["hold", t("Holding still")], ["both", t("Both")]].map(([k, l]) => `<button data-g="${k}" class="${scrubPrefs().gesture === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div id="schold" ${scrubPrefs().gesture === "pull" ? "hidden" : ""}><label>${t("Hold for: {v} s", { v: `<b id="scholdv">${(scrubPrefs().holdMs / 1000).toFixed(1)}</b>` })}</label><input type="range" id="schms" min="300" max="1500" step="100" value="${scrubPrefs().holdMs}"></div>
-    ${u.is_admin ? `<label style="margin-top:18px">${t("Server (admin)")}</label>
+    ${cards ? `${H3(t("Date bar"))}<p class="muted small" style="margin:4px 0 12px">${t("How to zoom from years into months and days while dragging along the date bar in My timeline.")}</p>` : `<label style="margin-top:18px">${t("My map date bar: zoom in by")}</label>`}<div class="seg" id="scgest" style="margin-top:0">${gest.map(([k, l]) => `<button data-g="${k}" class="${scrubPrefs().gesture === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div id="schold" ${scrubPrefs().gesture === "pull" ? "hidden" : ""}><label>${t("Hold for: {v} s", { v: `<b id="scholdv">${(scrubPrefs().holdMs / 1000).toFixed(1)}</b>` })}</label><input type="range" id="schms" min="300" max="1500" step="100" value="${scrubPrefs().holdMs}" aria-label="${t("Hold for")}"></div>
+    ${u.is_admin ? `${H3(t("Server (admin)"))}
     <div class="zone"><span>${t("Server stats: users, checks, maps")}</span><button class="btn ghost sm" id="statsbtn">${t("View")}</button></div>
-    <div class="zone"><span>${t("Street maps: draw journeys along roads")}</span><button class="btn ghost sm" id="roadsbtn">${t("Manage")}</button></div>` : ""}`;
+    <div class="zone"><span>${t("Street maps: draw journeys along roads")}</span><button class="btn ghost sm" id="roadsbtn">${t("Manage")}</button></div>` : ""}${cards ? "</div>" : ""}`;
 }
 function settingsSheet() {
   openSheet(`<h2>${t("Settings")}</h2>${settingsBody()}<div class="row" style="margin-top:18px"><button class="btn grow" id="setdone">${t("Done")}</button></div>`);
@@ -2378,7 +2536,7 @@ function applyFilters() {
   const n = activeFilterCount(), days = new Set(M.view.map(e => localDayKey(new Date(e.t0 * 1000)))).size;
   $("#rsub").textContent = M.ev.length ? pl("crossings", M.ev.length) : t("No crossings");
   if ($("#fcount")) $("#fcount").innerHTML = `<b>${n ? t("{a} of {b}", { a: M.view.length, b: M.ev.length }) : pl("crossings", M.view.length)}</b> <span class="muted">· ${pl("days", days)}</span>`;
-  if ($("#filterbtn")) $("#filterbtn").innerHTML = ico("filter", 16, "l") + (n ? `Filter (${n})` : "Filter");
+  if ($("#filterbtn")) $("#filterbtn").innerHTML = ico("filter", 16, "l") + t("Filter") + (n ? ` (${n})` : "");
   renderList();
   if (M.ready) M.map.getSource("crossings").setData(crossingsFC(M.view));
 }
@@ -2387,9 +2545,9 @@ function crossingsFC(list) {
 }
 function renderList() {
   const row = e => { const k = KIND[e.kind] || KIND.same_place, d0 = new Date(e.t0 * 1000);
-    return `<div class="ev${e.i === M.sel ? " sel" : ""}" data-i="${e.i}">${kindBadge(e.kind)}<div class="grow" style="min-width:0"><div class="top"><b>${k[1]}</b>
-      <span class="muted small">${M.f.sort === "long" ? esc(fmtDay(d0)) + " · " : ""}${fmtTime(d0)} · ${e.duration_min} min</span></div>
-      <div class="where small">${esc(whereText(e))}</div>${seenHtml(e)}</div><div class="muted">${ico("next", 16)}</div></div>`; };
+    return `<div class="ev${e.i === M.sel ? " sel" : ""}" data-i="${e.i}" role="button" tabindex="0">${kindBadge(e.kind)}<div class="grow" style="min-width:0"><div class="top"><b>${k[1]}</b>
+      <span class="muted small">${M.f.sort === "long" ? esc(fmtDay(d0)) + " · " : ""}${fmtTime(d0)} · ${t("{n} min", { n: e.duration_min })}</span></div>
+      <div class="where small">${esc(whereText(e))}</div>${seenHtml(e)}</div><div class="muted">${ico("next", 16, "flip")}</div></div>`; };
   if (!M.ev.length) { $("#list").innerHTML = `<p class="muted" style="text-align:center;margin:30px 0">${t("Your paths didn't cross.")}</p>`; return; }
   if (!M.view.length) { $("#list").innerHTML = `<p class="muted" style="text-align:center;margin:30px 0">${t("No crossings match these filters.")}<br><a href="#" id="fclear">${t("Clear filters")}</a></p>`; $("#fclear").onclick = ev => { ev.preventDefault(); clearFilters(); }; return; }
   if (M.f.sort === "long") { $("#list").innerHTML = M.view.map(row).join(""); return; }
@@ -2953,7 +3111,8 @@ function mtStatus(msg, spinning) {
 
 async function renderMyTimeline() {
   if (!state.uploads.length) {
-    $("#view").innerHTML = `<div class="hero"><h1>${t("My map")}</h1></div><p class="muted" style="text-align:center;margin-top:24px">${t("Import a timeline first, on the Import tab.")}</p>`;
+    $("#view").innerHTML = `<div class="hero"><h1>${t("My map")}</h1></div><div style="text-align:center;margin-top:40px"><div style="color:var(--accent);line-height:0">${ico("map", 44)}</div>
+      <p class="muted" style="margin:14px auto 16px;max-width:320px">${t("Import a timeline to browse where you've been, by year, month and day.")}</p><button class="btn" data-act="tab" data-t="uploads">${t("Import a timeline")}</button></div>`;
     return;
   }
   if (!MYT.uploadId || !state.uploads.some(u => u.id === MYT.uploadId)) MYT.uploadId = state.uploads[0].id;
@@ -2971,10 +3130,10 @@ async function renderMyTimeline() {
     </div>
     <div class="card" id="mt-picker" style="display:none"></div>
     <div class="card">
-      <h3>${t("Search a place")}</h3>
-      <p class="muted small">${t("See every time you've visited somewhere.")}</p>
-      <div class="row" style="gap:8px"><input type="text" id="mt-searchtext" placeholder="${t("Place name")}"><button class="btn ghost sm" id="mt-searchgo">${t("Search")}</button></div>
-      <p class="muted small" style="margin-top:4px">${t("Typed search uses OpenStreetMap and sends your search text there.")}</p>
+      <h3>${t("Have I been here?")}</h3>
+      <p class="muted small" style="margin:2px 0 10px">${t("Search a place, or tap a point on the map above.")}</p>
+      <div class="row" style="gap:8px"><input type="text" id="mt-searchtext" placeholder="${t("Place name")}" aria-label="${t("Place name")}"><button class="btn ghost sm" id="mt-searchgo">${t("Search")}</button></div>
+      <p class="muted small" style="margin-top:4px">${t("Place search uses OpenStreetMap and sends your search text there.")}</p>
       <button class="btn ghost sm" id="mt-pickbtn" style="margin-top:8px;width:100%">${ico("pin", 15, "l")}${t("Or tap a point on the map above")}</button>
       <label style="margin-top:10px">${t("Search radius: {v}", { v: `<b id="mt-radiusv">150</b> ${t("m")}` })}</label>
       <input type="range" id="mt-radius" min="50" max="1000" step="25" value="150">
@@ -3160,7 +3319,8 @@ document.addEventListener("click", async e => {
   const act = a.dataset.act, id = a.dataset.id;
   if (a.tagName === "A") e.preventDefault();
   switch (act) {
-    case "logout": return logout();
+    case "logout": if (!(await ask(t("Sign out?"), t("You can sign back in, or into a different account, at any time."), t("Sign out")))) return;
+      return logout();
     case "theme": return toggleTheme();
     case "settings": return switchTab("account");
     case "welcome": return showWelcome();
@@ -3174,6 +3334,9 @@ document.addEventListener("click", async e => {
     case "tab": return switchTab(a.dataset.t);
     case "build": return startBuild(a.dataset.p);
     case "addto": return startBuild("files", id);
+    case "addphotos": return startBuild("photos", id);
+    case "exportmenu": return exportSheet(id);
+    case "viewmap": MYT.uploadId = id; MYT.day = null; return switchTab("mytimeline");
     case "buildcancel": state.build = null; return renderTimeline();
     case "pane": state.build.pane = a.dataset.p; return renderTimeline();
     case "addsrc": state.addSrc = a.dataset.s; return renderTimeline();
@@ -3188,23 +3351,26 @@ document.addEventListener("click", async e => {
     case "buildsave": return saveBuild();
     case "saveddone": state.saved = null; return renderTimeline();
     case "export": return exportUpload(id, a.dataset.f);
-    case "rmzone": return run(async () => {
+    case "rmzone": if (!(await ask(t("Include this area?"), t("Crossings inside it will no longer be hidden from future checks."), t("Include"), false))) return;
+      return run(async () => {
       const u = state.uploads.find(x => x.id === id), zones = u.zones.filter((_, i) => i !== +a.dataset.i);
       await api(`/api/uploads/${id}/zones`, { method: "PUT", body: { zones } }); await refreshAll(); renderTimeline();
     });
-    case "rmupload": if (!confirm(t("Delete this timeline from the server now?"))) return;
-      return run(async () => { await api("/api/uploads/" + id, { method: "DELETE" }); await refreshAll(); renderTimeline(); });
+    case "rmupload": if (!(await ask(t("Delete this timeline?"), t("It's removed from the server now. Checks already finished keep their results."), t("Delete")))) return;
+      return run(async () => { await api("/api/uploads/" + id, { method: "DELETE" }); toast(t("Timeline deleted")); await refreshAll(); renderTimeline(); });
     case "sendreq": return run(async () => {
       const h = $("#handle").value.trim(); if (!h) return;
       await api("/api/connections", { method: "POST", body: { handle: h } }); toast(t("Request sent")); await refreshAll(); renderPeople();
     });
-    case "respond": return run(async () => { await api(`/api/connections/${id}/respond`, { method: "POST", body: { action: a.dataset.a } }); await refreshAll(); renderTabs(); renderPeople(); });
-    case "rmconn": if (!confirm(t("Remove this connection and any results with them?"))) return;
+    case "respond": if (a.dataset.a === "block" && !(await ask(t("Block this user?"), t("They won't be able to send you requests. They aren't told."), t("Block")))) return;
+      return run(async () => { await api(`/api/connections/${id}/respond`, { method: "POST", body: { action: a.dataset.a } }); await refreshAll(); renderTabs(); renderPeople(); });
+    case "rmconn": if (!(await ask(t("Remove this connection?"), t("Any checks and results with this person are deleted too."), t("Remove")))) return;
       return run(async () => { await api("/api/connections/" + id, { method: "DELETE" }); await refreshAll(); renderTabs(); renderPeople(); });
     case "newcheck": return newCheckSheet(id, a.dataset.o);
     case "paircode": return pairCodeSheet();
     case "pairenter": return pairEnterSheet("");
-    case "createcheck": return run(async () => {
+    case "createcheck": if (!id) return toast(t("Choose who to check with"), true);
+      return run(async () => {
       const body = { connection_id: id, upload_id: $("#c_up").value, ...readDates() };
       await api("/api/checks", { method: "POST", body }); closeSheet(); toast(t("Request sent. It runs once they agree."));
       await refreshAll(); switchTab("checks");
@@ -3215,7 +3381,7 @@ document.addEventListener("click", async e => {
       closeSheet(); await refreshAll(); renderTabs(); renderChecks();
     });
     case "declinecheck": return run(async () => { await api(`/api/checks/${id}/decline`, { method: "POST" }); closeSheet(); await refreshAll(); renderTabs(); renderChecks(); });
-    case "rmcheck": if (!confirm(t("Delete this check and its results?"))) return;
+    case "rmcheck": if (!(await ask(t("Delete this check?"), t("Its results are deleted for both of you."), t("Delete")))) return;
       return run(async () => { await api("/api/checks/" + id, { method: "DELETE" }); await refreshAll(); renderTabs(); renderChecks(); });
     case "results": return run(() => openResults(id));
     case "closeresults": return closeResults();

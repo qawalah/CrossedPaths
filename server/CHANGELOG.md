@@ -7,6 +7,24 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.27.0
+- **Web client matches the Android app's screens.** Import: "Add a new timeline" / "Your
+  timeline" sections, and each timeline card is laid out like the app's (sources, Add a file / Scan
+  photos, **View on map**, Export, Anomalies explained with what to do, Home & work areas, Delete
+  timeline). Checks: one "Run a check" button and the person is picked in the sheet ("Check with"),
+  plus "Run another check" while one is waiting. People and Account use the app's wording and
+  layout (Account split into Language, Appearance, Date bar and Timeline storage cards, with
+  Server version and results retention). My map's search card is "Have I been here?".
+- **Confirmations like the app's** before signing out, blocking someone, removing a connection,
+  deleting a timeline or check, and including a hidden home/work area.
+- **Accessibility:** sheets are proper dialogs (Esc closes them, focus stays inside and returns
+  afterwards), the file and photo pickers can be reached with the keyboard, crossing-list rows open
+  with Enter, toasts are announced and only one shows at a time, placeholder text has enough contrast.
+- **Arabic fixes on the results page:** the Summary / Map tab indicator sits under the selected tab,
+  "See all … on the map", "Filter" and "… min" are translated, arrows point the right way and
+  coordinates read in the right order.
+- Buttons and status pills use the app's flat accent and tinted styles.
+
 ## 0.26.0
 - **Arabic wording reworked** on the web client: plain, everyday Arabic (light Hijazi) instead of
   formal Modern Standard Arabic, by meaning rather than word for word. Messages the server returns
