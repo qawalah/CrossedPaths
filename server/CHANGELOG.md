@@ -7,6 +7,16 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.28.0 (Android 1.20.1)
+- **"Where you cross paths" on the web**, as in the app: a card on the Checks tab opens every
+  crossing from your finished checks on one heat map, with person chips ("Everyone" or one person)
+  and a ranked "Where you cross most" list. Uses `/api/crossings`, so nothing new is revealed.
+- **Streets / Car routes toggles on the web's My map**, as in the app: switch between road-following
+  and straight lines, and show the experimental estimated car routes (dashed), with the same notes
+  under the map about what's shown.
+- **Better contrast for the light Teal accent** on both clients (`#0d9488` → `#0f766e`): white button
+  text and the active tab now pass WCAG AA (about 5.5:1, was 3.7:1).
+
 ## 0.27.0
 - **Web client matches the Android app's screens.** Import: "Add a new timeline" / "Your
   timeline" sections, and each timeline card is laid out like the app's (sources, Add a file / Scan

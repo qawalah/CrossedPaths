@@ -21,7 +21,7 @@ export let ACCENTS;
 onLanguage(() => {
   ACCENTS = {
   // [accent, text on the accent] in dark and in light
-  teal: { name: t("Teal"), dark: ["#2dd4bf", "#04222a"], light: ["#0d9488", "#ffffff"] },
+  teal: { name: t("Teal"), dark: ["#2dd4bf", "#04222a"], light: ["#0f766e", "#ffffff"] },
   blue: { name: t("Blue"), dark: ["#60a5fa", "#061a33"], light: ["#2563eb", "#ffffff"] },
   violet: { name: t("Violet"), dark: ["#a78bfa", "#1b0e33"], light: ["#7c3aed", "#ffffff"] },
   amber: { name: t("Amber"), dark: ["#fbbf24", "#2a1a02"], light: ["#b45309", "#ffffff"] },

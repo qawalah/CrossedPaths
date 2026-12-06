@@ -136,6 +136,14 @@ body.authmode #view{padding-bottom:16px}body.authmode header.top .brand{visibili
 details summary{cursor:pointer;color:var(--accent2);font-size:13px;margin-top:8px}
 .zone{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
 /* results */
+.xcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:24px;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:start;cursor:pointer;font:inherit}.xcard:hover{border-color:var(--accent)}
+#xmap{position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto;padding:calc(12px + var(--sat)) 0 30px;animation:pagein .42s cubic-bezier(.16,1,.3,1) both}
+#xmap .xin{max-width:720px;margin:0 auto}
+#xmapbox{height:320px;margin:0 12px;border-radius:16px;overflow:hidden;border:1px solid var(--line);position:relative}
+.xspot{display:flex;align-items:center;gap:12px;width:calc(100% - 24px);margin:6px 12px 0;padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--text);text-align:start;cursor:pointer;font:inherit}.xspot:hover{background:var(--hover)}
+.xrank{width:30px;height:30px;border-radius:15px;background:var(--panel2);color:var(--accent);font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+.mapchips{position:absolute;top:10px;inset-inline-end:10px;display:flex;gap:6px;z-index:2}
+.mapchip{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:99px;border:1px solid var(--line);background:var(--chrome);color:var(--text);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.mapchip.on{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}.mapchip.warn.on{background:var(--warn);border-color:var(--warn);color:#fff}
 #results{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column;padding-top:var(--sat);animation:pagein .42s cubic-bezier(.16,1,.3,1) both}
 #results .bar{display:flex;align-items:center;gap:10px;padding:10px 14px}
 #results .bar h2{font-size:16px}
@@ -397,7 +405,7 @@ details summary{cursor:pointer;color:var(--accent2);font-size:13px;margin-top:8p
 <script>
 /* ---------- theme: system / dark / light, plus an accent colour (kept on this device) ---------- */
 const ACCENTS = {   // [accent, gradient partner, text on accent] for dark and light
-  teal:   { name: "Teal",   dark: ["#2dd4bf", "#22b8cf", "#04222a"], light: ["#0d9488", "#0891b2", "#ffffff"] },
+  teal:   { name: "Teal",   dark: ["#2dd4bf", "#22b8cf", "#04222a"], light: ["#0f766e", "#0e7490", "#ffffff"] },
   blue:   { name: "Blue",   dark: ["#60a5fa", "#818cf8", "#061a33"], light: ["#2563eb", "#4f46e5", "#ffffff"] },
   violet: { name: "Violet", dark: ["#a78bfa", "#e879f9", "#1b0e33"], light: ["#7c3aed", "#c026d3", "#ffffff"] },
   amber:  { name: "Amber",  dark: ["#fbbf24", "#fb923c", "#2a1a02"], light: ["#b45309", "#c2410c", "#ffffff"] },
@@ -1184,6 +1192,18 @@ const AR_STR = {
   "Choose who to check with": "اختر مين تقارن معه",
   "Delete this check?": "تحذف هذي المقارنة؟",
   "Its results are deleted for both of you.": "نتائجها تتحذف عند الاثنين.",
+  "Where you cross paths": "فين تتقاطع مساراتكم",
+  "All your crossings on one map, with the places you meet most.": "كل تقاطعاتك على خريطة واحدة، مع الأماكن اللي تتقابلون فيها أكثر.",
+  "Everyone": "الكل",
+  "No crossings yet.": "ما في تقاطعات لسه.",
+  "Streets": "الشوارع",
+  "Car routes": "مسارات السيارة",
+  "The server needs updating (0.23 or newer) to estimate car routes.": "السيرفر يحتاج تحديث (0.23 أو أحدث) عشان يقدّر مسارات السيارة.",
+  "No street maps on the server yet, so nothing can be estimated.": "ما في خرائط شوارع على السيرفر لسه، فما نقدر نقدّر أي شيء.",
+  "No car-like gaps on this day: only gaps up to {min} min and {km} km at {lo}-{hi} km/h are filled (Server admin → Routing options).": "ما في فجوات تشبه رحلات سيارة هذا اليوم: تنملأ بس الفجوات حتى {min} دقيقة و{km} كم بسرعة {lo}-{hi} كم/س (مشرف السيرفر ← خيارات التوجيه).",
+  "No gaps on this day look like car trips.": "ما في فجوات هذا اليوم تشبه رحلات سيارة.",
+  "Straight lines between your recorded points.": "خطوط مستقيمة بين نقاطك المسجّلة.",
+  "Straight lines: no street map covers this day.": "خطوط مستقيمة: ما في خريطة شوارع تغطي هذا اليوم.",
 /*AR:end*/
 };
 const t = (s, p) => { const r = (RTL && AR_STR[s]) || s; return p ? r.replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? p[k] : m)) : r; };
@@ -1196,6 +1216,8 @@ const PL = {
     times: { one: "time your paths crossed with {who}", other: "times your paths crossed with {who}" },
     sources: { one: "{n} source", other: "{n} sources" }, photos: { one: "{n} photo", other: "{n} photos" },
     newpoints: { one: "{n} new point", other: "{n} new points" },
+    xplaces: { one: "{n} crossing here", other: "{n} crossings here" },
+    estroutes: { one: "{n} estimated car route added for this day", other: "{n} estimated car routes added for this day" },
   },
   ar: {
     crossings: { zero: "{n} تقاطع", one: "تقاطع واحد", two: "تقاطعين", few: "{n} تقاطعات", many: "{n} تقاطع", other: "{n} تقاطع" },
@@ -1208,6 +1230,8 @@ const PL = {
     sources: { zero: "{n} مصدر", one: "مصدر واحد", two: "مصدرين", few: "{n} مصادر", many: "{n} مصدر", other: "{n} مصدر" },
     photos: { zero: "{n} صورة", one: "صورة واحدة", two: "صورتين", few: "{n} صور", many: "{n} صورة", other: "{n} صورة" },
     newpoints: { zero: "{n} نقطة جديدة", one: "نقطة جديدة واحدة", two: "نقطتين جديدتين", few: "{n} نقاط جديدة", many: "{n} نقطة جديدة", other: "{n} نقطة جديدة" },
+    xplaces: { zero: "{n} تقاطع هنا", one: "تقاطع واحد هنا", two: "تقاطعين هنا", few: "{n} تقاطعات هنا", many: "{n} تقاطع هنا", other: "{n} تقاطع هنا" },
+    estroutes: { zero: "ما انضاف أي مسار سيارة تقديري لهذا اليوم", one: "انضاف مسار سيارة تقديري واحد لهذا اليوم", two: "انضاف مسارين تقديريين للسيارة لهذا اليوم", few: "انضافت {n} مسارات تقديرية للسيارة لهذا اليوم", many: "انضاف {n} مسار تقديري للسيارة لهذا اليوم", other: "انضاف {n} مسار تقديري للسيارة لهذا اليوم" },
   },
 };
 const pluralRules = new Intl.PluralRules(LANG);
@@ -1841,6 +1865,7 @@ function renderChecks() {
   $("#view").innerHTML = `<div class="xwrap${play ? " play" : ""}">
       <button class="xbtn" ${tap} aria-label="${esc(title.replace(/<[^>]+>/g, ""))}">${heroSvg(play, j.invite)}</button>
       <h1 class="xtitle">${title}</h1><p class="muted xsub">${text}</p>${acts ? `<div class="xacts">${acts}</div>` : ""}</div>
+    ${state.checks.some(c => c.status === "done" && c.events_count) ? `<button class="xcard" data-act="xmap"><span style="color:var(--accent);line-height:0">${ico("map", 22)}</span><span class="grow"><b style="font-size:15px;font-weight:800">${t("Where you cross paths")}</b><span class="muted small" style="display:block;margin-top:1px">${t("All your crossings on one map, with the places you meet most.")}</span></span><span class="muted" style="line-height:0">${ico("next", 18, "flip")}</span></button>` : ""}
     ${state.checks.length ? `<h2 class="sec">${t("Previous checks")}</h2>${state.checks.map(checkRow).join("")}` : ""}`;
 }
 const CHEV_DOWN = '<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
@@ -1884,6 +1909,58 @@ function renderAccount() {
       <div class="acct-row"><span class="muted">${t("Results deleted after")}</span><span>${c.results_ttl_days ? pl("days", c.results_ttl_days) : "—"}</span></div></div>`;
   wireSettings($("#view"));
 }
+
+/* ---------- where you cross paths: every crossing from finished checks on one map ---------- */
+let XM = null;
+async function openCrossingsMap() {
+  closeCrossingsMap();
+  const el = document.createElement("div"); el.id = "xmap"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", t("Where you cross paths"));
+  el.innerHTML = `<div class="xin"><div class="row" style="padding:0 16px 10px"><button class="btn ghost sm" data-act="xclose" aria-label="${t("Back")}">${ico("back", 18, "flip")}</button>
+    <div class="grow"><h2 style="font-size:20px;font-weight:800">${t("Where you cross paths")}</h2><div class="muted small" id="xcount"></div></div></div>
+    <div id="xwho" style="padding:0 12px 10px"></div><div id="xmapbox"><div id="xmapel" style="position:absolute;inset:0"></div></div><div id="xlist"><p class="muted" style="text-align:center;margin-top:24px"><span class="spin"></span></p></div></div>`;
+  document.body.appendChild(el);
+  XM = { all: [], who: null, map: null };
+  try { XM.all = await api("/api/crossings"); } catch (e) { toast(e.message, true); }
+  if (!XM || !$("#xmap")) return;
+  if (typeof maplibregl !== "undefined") {
+    const map = XM.map = new maplibregl.Map({ container: "xmapel", style: state.cfg.map_style, center: [45, 24], zoom: 3, attributionControl: { compact: true } });
+    map.on("load", () => {
+      map.addSource("xmap", { type: "geojson", data: EMPTY_FC });
+      map.addLayer({ id: "xmap-heat", type: "heatmap", source: "xmap", maxzoom: 11, paint: {
+        "heatmap-weight": ["get", "w"], "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 0, .4, 6, .8, 11, 2],
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 0, 8, 6, 14, 9, 22, 11, 28],
+        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(250,204,21,0)", .1, "rgba(250,204,21,0.35)", .3, "rgba(250,204,21,0.7)", .55, "#f59e0b", .8, "#f97316", 1, "#ef4444"],
+        "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 0, .9, 10, .85, 11, 0] } });
+      map.addLayer({ id: "xmap-dot", type: "circle", source: "xmap", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["get", "n"], 1, 6, 10, 14], "circle-color": getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#2dd4bf",
+        "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5, "circle-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0, 11, .9], "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0, 11, 1] } });
+      drawCrossingsMap();
+    });
+  }
+  drawCrossingsMap();
+}
+function drawCrossingsMap() {
+  if (!XM || !$("#xmap")) return;
+  const n = {}; XM.all.forEach(e => n[e.other] = (n[e.other] || 0) + 1);
+  const people = Object.entries(n).sort((a, b) => b[1] - a[1]);
+  const shown = XM.all.filter(e => !XM.who || e.other === XM.who);
+  const m = new Map();
+  for (const e of shown) { const k = `${e.lat.toFixed(4)},${e.lon.toFixed(4)}`; const x = m.get(k) || { lat: e.lat, lon: e.lon, n: 0, who: new Set(), e }; x.n++; x.who.add(e.other); m.set(k, x); }
+  const spots = [...m.values()].sort((a, b) => b.n - a.n);
+  XM.spots = spots;
+  $("#xcount").textContent = pl("crossings", shown.length);
+  $("#xwho").innerHTML = people.length > 1 ? `<div class="fchips">${[[null, XM.all.length], ...people].map(([h, c]) => `<button class="fchip${h === XM.who ? " on" : ""}" data-xwho="${esc(h || "")}" aria-pressed="${h === XM.who}">${h ? H(h) : t("Everyone")} · ${c}</button>`).join("")}</div>` : "";
+  $("#xwho").onclick = e => { const b = e.target.closest("[data-xwho]"); if (!b) return; XM.who = b.dataset.xwho || null; drawCrossingsMap(); };
+  $("#xlist").innerHTML = spots.length ? `<h3 class="muted" style="font-size:14px;margin:20px 16px 4px">${t("Where you cross most")}</h3>` + spots.slice(0, 30).map((x, i) => `<button class="xspot" data-xi="${i}"><span class="xrank">${i + 1}</span><span class="grow" style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(placeOf(x.e) || `\u202A${x.lat.toFixed(4)}, ${x.lon.toFixed(4)}\u202C`)}</b><span class="muted small">${pl("xplaces", x.n)}${XM.who ? "" : " · " + [...x.who].map(h => H(h)).join(", ")}</span></span></button>`).join("")
+    : `<p class="muted" style="text-align:center;margin-top:24px">${t("No crossings yet.")}</p>`;
+  $("#xlist").onclick = e => { const b = e.target.closest("[data-xi]"); if (!b || !XM.map) return; const x = XM.spots[+b.dataset.xi]; XM.map.easeTo({ center: [x.lon, x.lat], zoom: 15, duration: 600 }); $("#xmap").scrollTo({ top: 0, behavior: "smooth" }); };
+  const map = XM.map, src = map && map.getSource && map.getSource("xmap");
+  if (!src) return;
+  src.setData({ type: "FeatureCollection", features: spots.map(x => ({ type: "Feature", properties: { n: x.n, w: Math.min(1, .35 + Math.log2(1 + x.n) / 4) }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } })) });
+  if (spots.length) map.fitBounds(boundsOf(spots.map(x => [x.lon, x.lat]), .02), { padding: 40, duration: 600, maxZoom: 15 });
+}
+function closeCrossingsMap() { if (XM && XM.map) XM.map.remove(); XM = null; const el = $("#xmap"); if (el) el.remove(); }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#xmap") && !$("#sheet") && !document.querySelector(".dialog")) closeCrossingsMap(); });
 
 /* ---------- sheets ---------- */
 let sheetOpener = null;
@@ -3123,10 +3200,11 @@ async function renderMyTimeline() {
     ${state.uploads.length > 1 ? `<div class="mt-row" id="mt-uploadpick">${state.uploads.map(u => `<button class="mo-chip${u.id === MYT.uploadId ? " sel" : ""}" data-mtupload="${u.id}">${dateStr(u.from)} ${TO} ${dateStr(u.to)}</button>`).join("")}</div>` : ""}
     <div class="mt-status" id="mt-status">${t("Loading your timeline…")}</div>
     <div class="card" id="mt-mapcard" style="display:none;padding:10px">
-      <div id="mt-map"><div id="mt-mapel"></div><div id="mt-mapmsg">${t("Couldn't load the map background.")}<br>${t("Check the server's internet access or MAP_STYLE_URL.")}</div></div>
+      <div id="mt-map"><div id="mt-mapel"></div><div class="mapchips"><button class="mapchip${MYT.streets !== false ? " on" : ""}" id="mt-streets" aria-pressed="${MYT.streets !== false}">${ico("map", 14)}${t("Streets")}</button><button class="mapchip warn${MYT.est ? " on" : ""}" id="mt-est" aria-pressed="${!!MYT.est}">${ico("route", 14)}${t("Car routes")}</button></div><div id="mt-mapmsg">${t("Couldn't load the map background.")}<br>${t("Check the server's internet access or MAP_STYLE_URL.")}</div></div>
       <div class="row between" style="margin-top:10px"><span class="muted small" id="mt-daylabel"></span>
         <div class="row" style="gap:8px"><button class="btn ghost sm" id="mt-locbtn" title="${t("Show my current location")}">${ico("locate", 15, "l")}${t("Live")}</button><button class="btn ghost sm" id="mt-play">${ico("play", 15, "l flip")}${t("Play")}</button></div></div>
-      <input type="range" id="mt-scrub" min="0" max="1000" value="0" style="margin-top:6px">
+      <input type="range" id="mt-scrub" min="0" max="1000" value="0" style="margin-top:6px" aria-label="${t("Time of day")}">
+      <div class="muted small" id="mt-mapnote"></div>
     </div>
     <div class="card" id="mt-picker" style="display:none"></div>
     <div class="card">
@@ -3171,6 +3249,8 @@ function ensureMap() {
     map.addLayer({ id: "mytrack-stays", type: "circle", source: "mytrack", filter: ["==", ["get", "stay"], 1], paint: { "circle-radius": 5, "circle-color": "#60a5fa", "circle-opacity": .5 } });
     map.addSource("mytrack-done", { type: "geojson", data: EMPTY_FC });
     map.addLayer({ id: "mytrack-done", type: "line", source: "mytrack-done", paint: { "line-color": "#60a5fa", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addSource("mytrack-est", { type: "geojson", data: EMPTY_FC });
+    map.addLayer({ id: "mytrack-est", type: "line", source: "mytrack-est", paint: { "line-color": getComputedStyle(document.documentElement).getPropertyValue("--warn").trim() || "#f59e0b", "line-width": 3, "line-opacity": .9, "line-dasharray": [1.5, 1.5] }, layout: { "line-cap": "round", "line-join": "round" } });
     const me = document.createElement("div"); me.className = "me"; MYT.me = new maplibregl.Marker({ element: me });
     if (MYT.dayPts && MYT.dayPts.length) renderDayOnMap();
   });
@@ -3185,8 +3265,10 @@ async function loadDay(year, month, day) {
   $("#mt-mapcard").style.display = "";
   ensureMap();
   try {
-    const r = await api(`/api/uploads/${MYT.uploadId}/day?date=${dateStr2}&tz=${tzParam()}`);
+    const r = await api(`/api/uploads/${MYT.uploadId}/day?date=${dateStr2}&tz=${tzParam()}${MYT.est ? "&estimated=1" : ""}${MYT.streets === false ? "&snap=0" : ""}`);
     MYT.daySegs = r.segments || [];
+    MYT.dayEst = r.estimated || []; MYT.snapped = !!r.snapped;
+    MYT.estInfo = MYT.est ? { n: MYT.dayEst.length, maps: r.street_maps, rules: r.gap_rules, old: r.estimated === undefined } : null;
     MYT.dayPts = MYT.daySegs.flat().sort((a, b) => a[0] - b[0]);
     mtStatus(MYT.dayPts.length ? `${label} · ${pl("points", MYT.dayPts.length)}` : `${label} · ${t("no points recorded")}`);
     renderDayOnMap();
@@ -3194,8 +3276,21 @@ async function loadDay(year, month, day) {
     mtStatus(t("Couldn't load that day: {msg}", { msg: e.message }));
   }
 }
+// The line under the map that says what the Streets / Car routes toggles are showing (as the app).
+function mapNote() {
+  const el = $("#mt-mapnote"); if (!el) return;
+  const i = MYT.estInfo, pts = MYT.dayPts || [], lines = [];
+  if (MYT.est && i) lines.push(`<span style="display:inline-block;width:18px;border-top:3px dashed var(--warn);vertical-align:middle;margin-inline-end:8px"></span>` + esc(i.old ? t("The server needs updating (0.23 or newer) to estimate car routes.")
+    : i.maps === false ? t("No street maps on the server yet, so nothing can be estimated.")
+    : i.n ? pl("estroutes", i.n)
+    : i.rules ? t("No car-like gaps on this day: only gaps up to {min} min and {km} km at {lo}-{hi} km/h are filled (Server admin → Routing options).", { min: i.rules.gap_max_min, km: i.rules.gap_max_km, lo: i.rules.gap_min_kmh, hi: i.rules.gap_max_kmh })
+    : t("No gaps on this day look like car trips.")));
+  if (MYT.streets === false || (pts.length > 1 && !MYT.snapped)) lines.push(esc(MYT.streets === false ? t("Straight lines between your recorded points.") : t("Straight lines: no street map covers this day.")));
+  el.innerHTML = lines.map(x => `<div style="margin-top:6px">${x}</div>`).join("");
+}
 function renderDayOnMap() {
   const pts = MYT.dayPts || [];
+  mapNote();
   $("#mt-scrub").value = 0; $("#mt-daylabel").textContent = pts.length ? fmtTime(new Date(pts[0][0] * 1000)) : "";
   if (!MYT.map) return;
   const src = MYT.map.getSource("mytrack"); if (!src) return;
@@ -3205,6 +3300,8 @@ function renderDayOnMap() {
     return;
   }
   src.setData(segsFeature(MYT.daySegs || []));
+  const es = MYT.map.getSource("mytrack-est");
+  if (es) es.setData(MYT.est && (MYT.dayEst || []).length ? { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: MYT.dayEst.map(g => g.map(p => [p[2], p[1]])) } } : EMPTY_FC);
   MYT.map.fitBounds(boundsOf(pts.map(p => [p[2], p[1]]), 0.006), { padding: 40, duration: 500, maxZoom: 16 });
   updateScrub();
 }
@@ -3276,6 +3373,9 @@ async function searchPlaceName() {
   }
 }
 function wireMyTimelineChrome() {
+  const reload = () => { if (MYT.day) loadDay(MYT.year, MYT.month, MYT.day); };
+  $("#mt-streets").onclick = () => { MYT.streets = MYT.streets === false; $("#mt-streets").classList.toggle("on", MYT.streets); $("#mt-streets").setAttribute("aria-pressed", MYT.streets); reload(); };
+  $("#mt-est").onclick = () => { MYT.est = !MYT.est; $("#mt-est").classList.toggle("on", MYT.est); $("#mt-est").setAttribute("aria-pressed", MYT.est); if (MYT.est) reload(); else { MYT.estInfo = null; mapNote(); renderDayOnMap(); } };
   const up = $("#mt-uploadpick"); if (up) up.onclick = e => { const b = e.target.closest("[data-mtupload]"); if (b && b.dataset.mtupload !== MYT.uploadId) { MYT.uploadId = b.dataset.mtupload; MYT.day = null; renderMyTimeline(); } };
   $("#mt-scrub").oninput = updateScrub;
   $("#mt-play").onclick = () => {
@@ -3385,6 +3485,8 @@ document.addEventListener("click", async e => {
       return run(async () => { await api("/api/checks/" + id, { method: "DELETE" }); await refreshAll(); renderTabs(); renderChecks(); });
     case "results": return run(() => openResults(id));
     case "closeresults": return closeResults();
+    case "xmap": return openCrossingsMap();
+    case "xclose": return closeCrossingsMap();
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && ["a_user", "a_pass", "a_inv"].includes(e.target.id)) document.querySelector('[data-act="auth"]').click(); if (e.key === "Enter" && e.target.id === "handle") document.querySelector('[data-act="sendreq"]').click(); });
