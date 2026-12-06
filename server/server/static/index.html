@@ -1415,9 +1415,9 @@ async function refreshSoft() {
 const needsMe = () => state.checks.filter(c => c.status === "awaiting_consent" && !c.my_consent).length + state.conns.filter(c => c.direction === "incoming" && c.status === "pending").length;
 
 /* ---------- shell ---------- */
-const TAB_ICON = { uploads: "upload", mytimeline: "map", checks: "checks", people: "people", account: "account" };
+const TAB_ICON = { uploads: "upload", mytimeline: "map", checks: "checks", people: "people", account: "settings" };
 // five tabs, with Checks (the main action) raised in the middle
-const TABS = [["uploads", t("Import")], ["mytimeline", t("My Map")], ["checks", t("Checks")], ["people", t("People")], ["account", t("Account")]];
+const TABS = [["uploads", t("Import")], ["mytimeline", t("My Map")], ["checks", t("Checks")], ["people", t("People")], ["account", t("Settings")]];
 // pop: the tab that was just chosen bounces its icon once (not on every background refresh)
 function renderTabs(pop) {
   const n = needsMe(), inv = journey().invite, nav = $("#tabs"), i = TABS.findIndex(([k]) => k === state.tab);
@@ -1900,7 +1900,7 @@ function toggleCheck(id) {
 function renderAccount() {
   const u = state.user || {};
   const c = state.cfg;
-  $("#view").innerHTML = `<div class="hero"><h1>${t("Account")}</h1></div>
+  $("#view").innerHTML = `<div class="hero"><h1>${t("Settings")}</h1></div>
     <div class="card"><div class="muted small">${t("Signed in as")}</div><div style="font-size:17px;font-weight:700;margin-top:2px">${H(u.handle || "")}</div>
       <button class="btn ghost" style="width:100%;margin-top:14px" data-act="welcome">${ico("help", 17, "l")}${t("Replay the tutorial")}</button>
       <button class="btn bad" style="width:100%;margin-top:10px" data-act="logout">${t("Sign out")}</button></div>
@@ -2329,7 +2329,7 @@ const keepNote = h => !h ? t("Your timelines stay on this server, encrypted, unt
 function settingsBody(cards) {
   const p = themePref(), u = state.user || {}, opts = state.cfg.upload_keep_options || [state.cfg.upload_ttl_hours || 24];
   const keep = u.upload_keep_hours, note = keepNote;
-  // On the Account tab: the app's titled cards. In the settings sheet: one list.
+  // On the Settings tab: the app's titled cards. In the settings sheet: one list.
   const H3 = (x, first) => cards ? `${first ? "" : "</div>"}<div class="card"><h3>${x}</h3>` : `<label${first ? "" : ' style="margin-top:18px"'}>${x}</label>`;
   const gest = [["pull", cards ? t("Slide up / down") : t("Sliding up")], ["hold", cards ? t("Hold still") : t("Holding still")], ["both", t("Both")]];
   return `${H3(t("Language"), true)}<div class="seg" id="thlang" style="margin-top:${cards ? "12px" : "0"}">${[["system", t("System")], ["en", "English"], ["ar", "العربية"]].map(([k, l]) => `<button data-lang="${k}" class="${langPref() === k ? "on" : ""}">${l}</button>`).join("")}</div>

@@ -57,7 +57,7 @@ export default function TimelineScreen({ data, navigation }) {
         <View>
           <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800" }}>{t("Import")}</Text>
           <Text style={{ color: colors.muted, marginTop: 6, lineHeight: 20 }}>
-            {t("Build your timeline from one or more sources. It stays private and is {phrase} (change this on the Account tab).", {
+            {t("Build your timeline from one or more sources. It stays private and is {phrase} (change this on the Settings tab).", {
               phrase: keepPhrase(user && user.upload_keep_hours != null ? user.upload_keep_hours : cfg.upload_ttl_hours),
             })}
           </Text>

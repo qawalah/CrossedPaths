@@ -7,10 +7,10 @@ import { EASE_OUT, reduceMotion, tint } from "../motion";
 import PulseRings from "./PulseRings";
 import Icon from "./Icon";
 
-const ICONS = { Timeline: "upload", MyMap: "map", Checks: "checks", People: "people", Account: "account" };
+const ICONS = { Timeline: "upload", MyMap: "map", Checks: "checks", People: "people", Account: "settings" };
 let LABELS;
 onLanguage(() => {
-  LABELS = { Timeline: t("Import"), MyMap: t("My Map"), Checks: t("Checks"), People: t("People"), Account: t("Account") };
+  LABELS = { Timeline: t("Import"), MyMap: t("My Map"), Checks: t("Checks"), People: t("People"), Account: t("Settings") };
 });
 const MID = "Checks"; // the main action sits in the middle as a raised round button
 

@@ -7,6 +7,10 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.28.1 (Android 1.20.2)
+- The **Account** tab is now called **Settings** (with a gear icon) on the web and in the app, and
+  text that pointed to "the Account tab" now says "the Settings tab".
+
 ## 0.28.0 (Android 1.20.1)
 - **"Where you cross paths" on the web**, as in the app: a card on the Checks tab opens every
   crossing from your finished checks on one heat map, with person chips ("Everyone" or one person)

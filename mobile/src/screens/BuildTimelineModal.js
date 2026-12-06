@@ -169,7 +169,7 @@ export default function BuildTimelineModal({ navigation, route, cfg, uploads, on
           <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{t("Timeline saved")}</Text>
         </View>
         <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>
-          {t("{points} from {sources}: {names}. It's kept on your server as set on the Account tab. Want a copy on this phone too?", {
+          {t("{points} from {sources}: {names}. It's kept on your server as set on the Settings tab. Want a copy on this phone too?", {
             points: pl("points", saved.points),
             sources: pl("sources", n),
             names: (saved.sources || []).map((s) => s.label).join(RTL ? "، " : ", "),

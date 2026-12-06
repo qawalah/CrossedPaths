@@ -103,7 +103,7 @@ export default function AdminScreen({ navigation }) {
     <View>
       <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
         <Icon name="back" size={20} color={colors.accent2} />
-        <Text style={{ color: colors.accent2, fontWeight: "700" }}>{t("Account")}</Text>
+        <Text style={{ color: colors.accent2, fontWeight: "700" }}>{t("Settings")}</Text>
       </Pressable>
       <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800" }}>{t("Street maps")}</Text>
       <Text style={{ color: colors.muted, marginTop: 6, lineHeight: 20 }}>

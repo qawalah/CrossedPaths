@@ -152,7 +152,7 @@ export default function ScrubberTutorial({ visible, gesture = "pull", onClose })
             })}
           </View>
 
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 16 }}>{t("You can change the zoom gesture in Account → Timeline date bar.")}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 16 }}>{t("You can change the zoom gesture in Settings → Date bar.")}</Text>
           <Button title={t("Got it")} onPress={onClose} style={{ marginTop: 14 }} />
         </View>
       </View>

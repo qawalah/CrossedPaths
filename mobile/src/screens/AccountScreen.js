@@ -81,7 +81,7 @@ export default function AccountScreen({ navigation }) {
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: 100 }}
     >
-      <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800", marginBottom: 12 }}>{t("Account")}</Text>
+      <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800", marginBottom: 12 }}>{t("Settings")}</Text>
 
       <Card>
         <Text style={{ color: colors.muted, fontSize: 12.5 }}>{t("Signed in as")}</Text>
