@@ -23,19 +23,18 @@ import io
 import json
 import re
 import struct
-import time
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
 
 import numpy as np
 
-from .parser import Point, Track, _spread_times, _ts, parse_timeline
+from .parser import Point, Track, _ok, _spread_times, _ts, parse_timeline
 
 FIT_EPOCH = 631065600          # 1989-12-31T00:00:00Z
 CHECKIN_STAY_S = 30 * 60       # a check-in counts as being there for 30 minutes...
 THIN_S = 5.0                   # ...and 1-per-second GPS tracks are thinned to one fix per 5 s
-MIN_T = 946684800.0            # 2000-01-01: older "times" are almost always a parsing mistake
 
 ZIP_EXT = (".gpx", ".tcx", ".kml", ".fit", ".geojson", ".json", ".csv")
 SKIP_NAMES = ("export.xml", "export_cda.xml")   # Apple Health's huge record dump: no locations
@@ -49,12 +48,38 @@ class Limits:
     max_depth: int = 2                           # zip inside a zip (Garmin) is fine; deeper is not
 
 
+class TooBig(ValueError):
+    """A file that would unpack to more than the server allows."""
+
+
+class ImportFailed(ValueError):
+    """Nothing usable was found. `reason`: too_big | incomplete | no_locations; `name`: the file, if one is to blame."""
+
+    def __init__(self, reason, name=""):
+        super().__init__(f"No time-stamped locations found ({reason})")
+        self.reason, self.name = reason, name
+
+
+# Everything a damaged or unexpected file can raise while it is being read.
+_BAD_FILE = (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError, RecursionError, struct.error,
+             ET.ParseError, zipfile.BadZipFile, zlib.error, csv.Error, OSError, EOFError)
+_CUT_OFF = (json.JSONDecodeError, zipfile.BadZipFile, zlib.error, EOFError)
+
+
 @dataclass
 class ImportReport:
     formats: dict = field(default_factory=dict)  # fmt -> number of files
     skipped: list = field(default_factory=list)  # names of files that held no usable points
+    too_big: list = field(default_factory=list)  # ...those of them left out for their size
+    cut_off: list = field(default_factory=list)  # ...those of them that end too early
     files: int = 0
     _bytes: int = 0
+
+    def failed(self, name, ex):
+        if isinstance(ex, TooBig):
+            self.too_big.append(name)
+        elif isinstance(ex, _CUT_OFF):
+            self.cut_off.append(name)
 
     def label(self) -> str:
         if not self.formats:
@@ -62,6 +87,19 @@ class ImportReport:
         fmt = "+".join(sorted(self.formats, key=lambda k: -self.formats[k]))
         n = sum(self.formats.values())
         return fmt if n == 1 else f"{fmt} ({n} files)"
+
+
+_GOOGLE = "Google Maps Timeline"
+_LABELS = {"on-device": _GOOGLE, "segments-list": _GOOGLE, "records": _GOOGLE, "semantic-history": _GOOGLE,
+           "photo-library": "Photos", "swarm": "Swarm check-ins", "points": "Location list", "geojson": "GeoJSON"}
+
+
+def format_label(fmt: str) -> str:
+    """The stored format as people know it: "gpx+fit (3 files)" -> "GPX + FIT \u00b7 3 files"."""
+    kinds, _, files = fmt.partition(" (")
+    names = list(dict.fromkeys(_LABELS.get(k, k.upper()) for k in kinds.split("+")))
+    label = "Location file" if kinds == "unknown" else " + ".join(names)
+    return f"{label} \u00b7 {files.rstrip(')')}" if files else label
 
 
 # ---------- small helpers ----------
@@ -78,11 +116,6 @@ def _f(v):
     except (TypeError, ValueError):
         return None
     return x if np.isfinite(x) else None
-
-
-def _ok(t, lat, lon) -> bool:
-    return (t is not None and lat is not None and lon is not None and MIN_T <= t <= time.time() + 86400
-            and abs(lat) <= 90 and abs(lon) <= 180 and not (lat == 0 and lon == 0))
 
 
 def _thin(pts: list[Point]) -> list[Point]:
@@ -534,7 +567,7 @@ def _gunzip(data: bytes, lim: Limits) -> bytes:
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as g:
         out = g.read(lim.max_entry_bytes + 1)
     if len(out) > lim.max_entry_bytes:
-        raise ValueError("File is too large once uncompressed")
+        raise TooBig("File is too large once uncompressed")
     return out
 
 
@@ -559,6 +592,7 @@ def _parse_zip(name: str, data: bytes, rep: ImportReport, lim: Limits, depth: in
                 continue
             if info.file_size > lim.max_entry_bytes or rep._bytes + info.file_size > lim.max_total_bytes:
                 rep.skipped.append(info.filename)
+                rep.too_big.append(info.filename)
                 continue
             rep.files += 1
             if rep.files > lim.max_files:
@@ -566,17 +600,18 @@ def _parse_zip(name: str, data: bytes, rep: ImportReport, lim: Limits, depth: in
             try:
                 with z.open(info) as f:
                     blob = f.read(lim.max_entry_bytes + 1)
-            except (RuntimeError, zipfile.BadZipFile, NotImplementedError, OSError):   # encrypted or broken entry
+            except (RuntimeError, zipfile.BadZipFile, NotImplementedError, OSError, EOFError, zlib.error):   # encrypted or broken entry
                 rep.skipped.append(info.filename)
                 continue
             rep._bytes += len(blob)
             if len(blob) > lim.max_entry_bytes or rep._bytes > lim.max_total_bytes:
                 rep.skipped.append(info.filename)
+                rep.too_big.append(info.filename)
                 continue
             try:
                 pts = _parse_one(info.filename, blob, rep, lim, depth + 1)
-            except (ValueError, KeyError, TypeError, AttributeError, IndexError, struct.error,
-                    ET.ParseError, UnicodeDecodeError, zipfile.BadZipFile, OSError, EOFError):
+            except _BAD_FILE as ex:
+                rep.failed(info.filename, ex)
                 pts = []
             if pts:
                 out += pts
@@ -589,20 +624,23 @@ def _parse_zip(name: str, data: bytes, rep: ImportReport, lim: Limits, depth: in
 
 def parse_files(files, limits: Limits | None = None) -> tuple[Track, ImportReport]:
     """files: iterable of (filename, bytes). Returns one combined, time-sorted, de-duplicated Track.
-    Raises ValueError when nothing usable was found."""
+    Raises ImportFailed (a ValueError) when nothing usable was found."""
     lim, rep, pts = limits or Limits(), ImportReport(), []
     for name, data in files:
         rep.files += 1
         try:
             got = _parse_one(name or "upload", data, rep, lim, 0)
-        except (ValueError, KeyError, TypeError, AttributeError, IndexError, struct.error,
-                ET.ParseError, UnicodeDecodeError, zipfile.BadZipFile, OSError, EOFError):
+        except _BAD_FILE as ex:
+            rep.failed(name or "upload", ex)
             got = []
         if not got:
             rep.skipped.append(name or "upload")
         pts += got
     if not pts:
-        raise ValueError("No time-stamped locations found")
+        for reason, names in (("too_big", rep.too_big), ("incomplete", rep.cut_off)):
+            if names:
+                raise ImportFailed(reason, names[0].rsplit("/", 1)[-1])
+        raise ImportFailed("no_locations")
     pts.sort(key=lambda p: p.t)
     dedup, last = [], None
     for p in pts:

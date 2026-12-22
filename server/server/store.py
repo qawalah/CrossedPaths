@@ -31,11 +31,23 @@ def save_points(cfg, upload_id, points):
         f.write(fernet(cfg["DATA_KEY"]).encrypt(buf.getvalue()))
 
 
-def load_points(cfg, upload_id):
+def _load(cfg, upload_id):
     with open(_path(cfg["DATA_DIR"], upload_id), "rb") as f:
         raw = fernet(cfg["DATA_KEY"]).decrypt(f.read())
-    z = np.load(io.BytesIO(raw))
-    t, lat, lon, acc, src = z["t"], z["lat"], z["lon"], z["acc"], z["src"]
+    return np.load(io.BytesIO(raw))
+
+
+def load_times(cfg, upload_id):
+    """Only the timestamps: enough for the calendar, and much faster than building every Point."""
+    return _load(cfg, upload_id)["t"]
+
+
+def load_points(cfg, upload_id, t_from=None, t_to=None):
+    """The stored points, or only those from t_from to t_to (both inclusive)."""
+    z = _load(cfg, upload_id)
+    t = z["t"]
+    keep = (t >= (-np.inf if t_from is None else t_from)) & (t <= (np.inf if t_to is None else t_to))
+    t, lat, lon, acc, src = t[keep], z["lat"][keep], z["lon"][keep], z["acc"][keep], z["src"][keep]
     return [Point(float(t[i]), float(lat[i]), float(lon[i]),
                   None if np.isnan(acc[i]) else float(acc[i]), _SRC[int(src[i])]) for i in range(len(t))]
 

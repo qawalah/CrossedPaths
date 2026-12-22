@@ -34,7 +34,20 @@ def init_db(data_dir):
         con.execute("ALTER TABLE users ADD COLUMN keep_hours REAL")
     if con.execute("PRAGMA user_version").fetchone()[0] < 1:
         con.execute("UPDATE crossing_events SET place=NULL, place_ar=NULL, landmark=NULL, landmark_ar=NULL WHERE place=''")
-        con.execute("PRAGMA user_version = 1")
+    # What someone attached to a connection request: their half of a check, waiting for the answer.
+    have = {r[1] for r in con.execute("PRAGMA table_info(connections)")}
+    for col, kind in (("ask_upload_id", "TEXT"), ("ask_radius_m", "INTEGER"), ("ask_window_s", "INTEGER"),
+                      ("ask_from", "REAL"), ("ask_to", "REAL")):
+        if col not in have:
+            con.execute(f"ALTER TABLE connections ADD COLUMN {col} {kind}")
+    if "no_overlap" not in {r[1] for r in con.execute("PRAGMA table_info(checks)")}:
+        con.execute("ALTER TABLE checks ADD COLUMN no_overlap INTEGER NOT NULL DEFAULT 0")
+    # user_version 2: home/work areas of timelines that are already deleted go too, and failed
+    # checks lose the raw error text they used to show.
+    if con.execute("PRAGMA user_version").fetchone()[0] < 2:
+        con.execute("UPDATE uploads SET zones='[]' WHERE purged_at IS NOT NULL")
+        con.execute("UPDATE checks SET error='Something went wrong while comparing. Please run the check again.' WHERE status='failed'")
+        con.execute("PRAGMA user_version = 2")
     con.commit()
     con.close()
     return path

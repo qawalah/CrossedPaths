@@ -7,6 +7,52 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.13.0
+Older app versions keep working with this server. To update: copy the files and restart; no
+rebuild. The database is updated on first start.
+
+**Fewer steps**
+- **Connect and check in one go.** A request can carry your timeline and settings. When the other
+  person accepts and picks their timeline, the check starts at once: one request and one answer
+  instead of two of each. Nothing is compared until both people have agreed.
+- If you both send each other a request, you're simply connected (and the check runs, if you both
+  added a timeline) instead of the second person getting an error.
+- Starting a check without choosing a timeline uses your newest one.
+- A check that found nothing now says when that's because your timelines cover different dates.
+- Reaching the daily limit of checks no longer stops you from connecting by QR code or shake.
+- Home and work areas get a place name, and imported files a readable type ("Google Maps Timeline"
+  instead of "on-device").
+- Error messages rewritten: what happened and what to do next, and how long to wait after a limit.
+
+**Fixed**
+- Google Timeline exports from iPhones lost the start and end of every trip.
+- One damaged entry in an export no longer makes the whole file unreadable; files that are cut
+  short or too big say so. Uploads that couldn't be used don't count towards the daily limit.
+- Comparing long stretches spent together could run out of memory. It now needs a small, steady
+  amount, with exactly the same results.
+- A check could stay on "running" forever after a restart, run twice after a double tap, or fail
+  with a technical message when a timeline had been deleted.
+- A check request now ends when the timeline behind it is deleted.
+- Checks refused for another reason no longer use up the daily limit.
+- Signing in clears earlier wrong passwords. Two people can't redeem one QR code at the same moment.
+- Invite links use https behind an HTTPS proxy, or the address in the new `PUBLIC_URL` setting.
+- The installed web app no longer keeps an error page for offline use.
+
+**Privacy and security**
+- Home and work areas are deleted together with the timeline (also for timelines already deleted).
+- Someone you blocked or declined can't undo that by deleting the connection.
+- Results past their end date are gone at once, not up to an hour later. Unfinished checks are
+  deleted after 14 days and the activity log after 90 days.
+- Wrong invite codes are limited. Files inside a zip may be at most `MAX_UPLOAD_MB` each once
+  unzipped (was twice that). CrossPaths can't be embedded in other sites.
+
+**Running a server**
+- `docker-compose.yml` now passes on `CHECK_INVITE_DAYS` and `LIMIT_*` from `.env`; before, they
+  were ignored. Your keys stay in `data/keys.json`; `.env` doesn't change them.
+- New `BIND` setting (e.g. `127.0.0.1`), and instructions for using the published image.
+- New `/api/sync`: everything the home screen needs in one request, or "unchanged".
+- The web page is sent compressed. Every error under `/api/` is JSON.
+
 ## 0.12.0
 - **Import from more apps.** Uploads now accept GPX, TCX, FIT, KML/KMZ, GeoJSON and CSV files
   as well as Google Maps Timeline JSON, so routes from Strava, Apple Health, Samsung Health,

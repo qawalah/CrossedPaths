@@ -1,5 +1,6 @@
 """Background work: running checks and purging expired data."""
 import json
+import logging
 import threading
 import time
 
@@ -13,11 +14,17 @@ from .places import places_for
 from .notifications import send_expo_push
 from .store import delete_points, load_points
 
-_one_at_a_time = threading.Semaphore(1)   # keep RAM bounded on a small server
+log = logging.getLogger("crosspaths")
+# Reading an upload and comparing two timelines are what fills the RAM of a small server, so
+# only one of either happens at a time.
+one_at_a_time = threading.Semaphore(1)
+
+FAILED = "Something went wrong while comparing. Please run the check again."
+INTERRUPTED = "The server restarted during this check. Please run it again."
 
 
-def _trim(points, df, dt):
-    return [p for p in points if (df is None or p.t >= df) and (dt is None or p.t <= dt)]
+class TimelineGone(Exception):
+    """One side's timeline was deleted before the check got to run."""
 
 
 def thin_track(points, max_points=3000, min_move_m=40.0, gap_s=1800):
@@ -119,13 +126,18 @@ def store_names(con, rows_and_names):
 
 
 def run_check_job(app, check_id):
-    with _one_at_a_time:
+    with one_at_a_time:
         con = connect(app.config["DATA_PATH"])
         try:
             _run(app, con, check_id)
         except Exception as ex:  # noqa: BLE001
-            con.execute("UPDATE checks SET status='failed', error=?, finished_at=? WHERE id=?",
-                        (f"{type(ex).__name__}: {ex}"[:300], time.time(), check_id))
+            con.rollback()
+            if isinstance(ex, TimelineGone):
+                error = f"@{ex}'s timeline was deleted before the check could run. Upload it again, then start a new check."
+            else:
+                log.exception("check %s failed", check_id)
+                error = FAILED
+            con.execute("UPDATE checks SET status='failed', error=?, finished_at=? WHERE id=?", (error, time.time(), check_id))
             con.commit()
         finally:
             con.close()
@@ -134,13 +146,18 @@ def run_check_job(app, check_id):
 def _run(app, con, check_id):
     cfg = app.config
     chk = con.execute("SELECT * FROM checks WHERE id=?", (check_id,)).fetchone()
-    parts = con.execute("SELECT p.*, u.zones FROM check_participants p JOIN uploads u ON u.id=p.upload_id "
-                        "WHERE p.check_id=? ORDER BY p.user_id", (check_id,)).fetchall()
-    if len(parts) != 2:
-        raise RuntimeError("uploads no longer available")
+    if not chk or chk["status"] != "running":   # deleted while it waited its turn
+        return
+    parts = con.execute("SELECT p.*, u.zones, u.purged_at, us.handle FROM check_participants p JOIN users us ON us.id=p.user_id "
+                        "LEFT JOIN uploads u ON u.id=p.upload_id WHERE p.check_id=? ORDER BY p.user_id", (check_id,)).fetchall()
     tracks, zones = [], []
     for p in parts:
-        pts = _trim(load_points(cfg, p["upload_id"]), p["date_from"], p["date_to"])
+        if p["zones"] is None or p["purged_at"] is not None:
+            raise TimelineGone(p["handle"])
+        try:
+            pts = load_points(cfg, p["upload_id"], p["date_from"], p["date_to"])
+        except FileNotFoundError:
+            raise TimelineGone(p["handle"]) from None
         tracks.append(pts)
         zones.append([Zone(z["lat"], z["lon"], z.get("radius_m", 400), z.get("label", "")) for z in json.loads(p["zones"])])
 
@@ -149,7 +166,16 @@ def _run(app, con, check_id):
                     exclude_anchors=False, zones_a=zones[0], zones_b=zones[1],
                     blur_m=cfg["BLUR_M"], with_trust=False)
 
+    # Tells "you never met" apart from "there was nothing to compare".
+    a, b = tracks
+    no_overlap = not a or not b or max(a[0].t, b[0].t) > min(a[-1].t, b[-1].t)
+
     names = name_events(cfg, res["events"])
+    con.execute("BEGIN IMMEDIATE")
+    if not con.execute("SELECT 1 FROM checks WHERE id=?", (check_id,)).fetchone():   # deleted meanwhile
+        con.rollback()
+        return
+    con.execute("DELETE FROM crossing_events WHERE check_id=?", (check_id,))
     for e, n in zip(res["events"], names):
         n = n or {}
         con.execute("INSERT INTO crossing_events (check_id, starts_at, ends_at, lat, lon, blur_m, kind, duration_min, offset_min, "
@@ -160,8 +186,8 @@ def _run(app, con, check_id):
         con.execute("UPDATE check_participants SET track_json=? WHERE check_id=? AND user_id=?",
                     (json.dumps({"v": 2, "windows": track_windows(pts, res["events"])}), check_id, p["user_id"]))
     now = time.time()
-    con.execute("UPDATE checks SET status='done', finished_at=?, results_expire=? WHERE id=?",
-                (now, now + cfg["RESULTS_TTL_DAYS"] * 86400, check_id))
+    con.execute("UPDATE checks SET status='done', finished_at=?, results_expire=?, no_overlap=? WHERE id=?",
+                (now, now + cfg["RESULTS_TTL_DAYS"] * 86400, int(no_overlap), check_id))
     # The count of matches inside home/work zones is NOT shown to users (it would reveal shared workplaces).
     audit(con, None, "check_done", check_id, {"events": len(res["events"]), "zone_excluded": res["stats"]["excluded_in_home_work_zones"]})
     con.commit()
@@ -182,14 +208,50 @@ def purge(app):
         now = time.time()
         for r in con.execute("SELECT id FROM uploads WHERE purged_at IS NULL AND purge_after < ?", (now,)).fetchall():
             delete_points(cfg, r["id"])
-            con.execute("UPDATE uploads SET purged_at=? WHERE id=?", (now, r["id"]))
+            con.execute("UPDATE uploads SET purged_at=?, zones='[]' WHERE id=?", (now, r["id"]))
         con.execute("DELETE FROM checks WHERE results_expire IS NOT NULL AND results_expire < ?", (now,))
         con.execute("UPDATE checks SET status='expired' WHERE status='awaiting_consent' AND expires_at < ?", (now,))
+        con.execute("DELETE FROM checks WHERE status IN ('declined','expired','failed') AND created_at < ?", (now - 14 * 86400,))
+        con.execute("DELETE FROM audit_log WHERE at < ?", (now - 90 * 86400,))
         con.execute("DELETE FROM login_failures WHERE at < ?", (now - 86400,))
         con.execute("DELETE FROM pair_codes WHERE expires_at < ?", (now - 86400,))
         con.execute("DELETE FROM shakes WHERE at < ?", (now - 600,))
         con.execute("DELETE FROM usage_counters WHERE day < date('now','-7 day')")
         con.commit()
+    finally:
+        con.close()
+
+
+def fail_interrupted(app):
+    """Checks left "running" by a restart will never finish. Only call this as the server process
+    starts, before it can have started any check itself."""
+    con = connect(app.config["DATA_PATH"])
+    try:
+        con.execute("UPDATE checks SET status='failed', error=?, finished_at=? WHERE status='running'", (INTERRUPTED, time.time()))
+        con.commit()
+    finally:
+        con.close()
+
+
+def name_zones(app, upload_id):
+    """Fill in "place" for an upload's home/work areas, from the offline place list. Only its owner sees it."""
+    con = connect(app.config["DATA_PATH"])
+    try:
+        def read():
+            r = con.execute("SELECT zones FROM uploads WHERE id=? AND purged_at IS NULL", (upload_id,)).fetchone()
+            return json.loads(r["zones"]) if r else []
+        todo = [z for z in read() if not z.get("place")]
+        found = {(z["lat"], z["lon"]): n["place"] for z, n in zip(todo, name_events(app.config, todo)) if n and n.get("place")}
+        if not found:
+            return
+        con.execute("BEGIN IMMEDIATE")   # re-read: the owner may have edited the areas meanwhile
+        zones = read()
+        for z in zones:
+            z["place"] = z.get("place") or found.get((z["lat"], z["lon"]), "")
+        con.execute("UPDATE uploads SET zones=? WHERE id=? AND purged_at IS NULL", (json.dumps(zones), upload_id))
+        con.commit()
+    except Exception:  # noqa: BLE001 - names are a nicety
+        log.exception("naming areas failed")
     finally:
         con.close()
 

@@ -26,6 +26,10 @@ class TrustReport:
     metrics: dict = field(default_factory=dict)
 
 
+def _s(n, one, many=None):
+    return one if n == 1 else many or one + "s"
+
+
 def _local_xy(lat, lon):
     lat0 = np.radians(lat[0])
     x = np.radians(lon - lon[0]) * np.cos(lat0) * 6371008.8
@@ -35,7 +39,7 @@ def _local_xy(lat, lon):
 
 def assess(points) -> TrustReport:
     if len(points) < 50:
-        return TrustReport(50, "insufficient", ["Too little data to judge"], {"points": len(points)})
+        return TrustReport(50, "insufficient", ["Too few locations to tell whether this looks genuine."], {"points": len(points)})
 
     pts = sorted(points, key=lambda q: q.t)
     t = np.array([q.t for q in pts]); lat = np.array([q.lat for q in pts]); lon = np.array([q.lon for q in pts])
@@ -49,7 +53,7 @@ def assess(points) -> TrustReport:
     metrics["teleports"] = teleports
     if teleports:
         score -= min(30, 6 * teleports)
-        reasons.append(f"{teleports} physically impossible jump(s)")
+        reasons.append(f"{teleports} {_s(teleports, 'jump')} faster than any plane")
 
     raw = [q for q in pts if q.src in RAW_SRC]
     metrics["raw_points"] = len(raw)
@@ -68,21 +72,21 @@ def assess(points) -> TrustReport:
             metrics["interval_cv"] = round(cv, 3)
             if cv < 0.1:
                 score -= 20
-                reasons.append("Location fixes arrive at near-perfectly regular intervals")
+                reasons.append("Locations were recorded at oddly exact, regular times")
 
         # 3. Duplicate timestamps.
         dup = float((rdt == 0).mean())
         metrics["dup_ts_ratio"] = round(dup, 3)
         if dup > 0.05:
             score -= 10
-            reasons.append("Many duplicate timestamps")
+            reasons.append("Many locations share the same time")
 
         # 4. Coordinates rounded to <= 5 decimals (real fixes carry 7).
         rounded = (np.abs(rlat * 1e5 - np.round(rlat * 1e5)) < 1e-3) & (np.abs(rlon * 1e5 - np.round(rlon * 1e5)) < 1e-3)
         metrics["low_precision_ratio"] = round(float(rounded.mean()), 3)
         if rounded.mean() > 0.5:
             score -= 15
-            reasons.append("Coordinates look artificially rounded")
+            reasons.append("Locations are less precise than a phone normally records")
 
         # 5. Same accuracy value on (almost) every fix.
         acc = np.array([q.acc for q in raw if q.acc is not None], dtype=float)
@@ -92,7 +96,7 @@ def assess(points) -> TrustReport:
             metrics["top_accuracy_share"] = round(top, 3)
             if top > 0.9:
                 score -= 15
-                reasons.append("Identical accuracy value on nearly every fix")
+                reasons.append("Every location claims the same GPS accuracy, which is unusual")
 
         # 6. Ruler-straight runs (>= 1.5 km, every point within 2 m of the chord).
         w, straight = 15, 0
@@ -106,7 +110,7 @@ def assess(points) -> TrustReport:
         metrics["straight_runs"] = straight
         if straight:
             score -= min(12, 4 * straight)
-            reasons.append(f"{straight} unnaturally straight long stretch(es)")
+            reasons.append(f"{straight} long {_s(straight, 'stretch', 'stretches')} that {_s(straight, 'is', 'are')} perfectly straight")
 
         # 7. Constant-speed runs (mock-GPS route playback).
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -119,10 +123,10 @@ def assess(points) -> TrustReport:
         metrics["constant_speed_runs"] = const
         if const:
             score -= min(15, 5 * const)
-            reasons.append(f"{const} stretch(es) at an unnaturally constant speed")
+            reasons.append(f"{const} {_s(const, 'stretch', 'stretches')} at an exactly constant speed")
 
     score = max(0, score)
     level = "high" if score >= 80 else "medium" if score >= 50 else "low"
     if not reasons:
-        reasons.append("No anomalies detected (not a guarantee of authenticity)")
+        reasons.append("Nothing unusual found")
     return TrustReport(score, level, reasons, metrics)

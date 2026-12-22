@@ -28,6 +28,7 @@ class Config:
     CHECK_INVITE_DAYS = float(os.environ.get("CHECK_INVITE_DAYS", "7"))  # unanswered check lapses
     ALLOW_REGISTRATION = _bool("ALLOW_REGISTRATION", True)
     INVITE_CODE = os.environ.get("INVITE_CODE", "").strip()              # if set, required at signup
+    PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")    # address used in invite links; empty = the one being used
     MAP_STYLE_URL = os.environ.get("MAP_STYLE_URL", "https://tiles.openfreemap.org/styles/liberty")
     LIMIT_UPLOADS_PER_DAY = int(os.environ.get("LIMIT_UPLOADS_PER_DAY", "10"))
     LIMIT_REQUESTS_PER_DAY = int(os.environ.get("LIMIT_REQUESTS_PER_DAY", "20"))

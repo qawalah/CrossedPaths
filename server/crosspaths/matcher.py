@@ -110,6 +110,49 @@ def resample(points, p: Params) -> Samples:
     return Samples(s_t[keep], s_lat[keep], s_lon[keep], s_sp[keep])
 
 
+MAX_PAIRS = 400_000          # candidate pairs held in memory at once
+COUNT_STEP = 20_000
+
+
+def _slices(XA, tree, p: Params):
+    """Ranges of A's samples with at most ~MAX_PAIRS candidates each. Two people who spend days
+    together have hundreds of candidates per sample, so all pairs at once can take gigabytes."""
+    lo = pairs = 0
+    for c in range(0, len(XA), COUNT_STEP):
+        counts = tree.query_ball_point(XA[c:c + COUNT_STEP], r=p.radius_m, p=np.inf, return_length=True)
+        for i in np.flatnonzero(counts):
+            n = int(counts[i])
+            if pairs and pairs + n > MAX_PAIRS:
+                yield lo, c + int(i)
+                lo, pairs = c + int(i), 0
+            pairs += n
+    if pairs:
+        yield lo, len(XA)
+
+
+def _closest(A: Samples, B: Samples, XA, tree, lo: int, hi: int, p: Params):
+    """For A's samples lo..hi: (index in A, index in B, distance) of the closest valid partner."""
+    # Chebyshev (p=inf) box in (x,y,z,t): a cheap superset of "within radius AND within window".
+    lists = tree.query_ball_point(XA[lo:hi], r=p.radius_m, p=np.inf, return_sorted=True)
+    lens = np.fromiter((len(l) for l in lists), dtype=np.int64, count=len(lists))
+    ia = np.repeat(np.arange(lo, hi), lens)
+    ib = np.fromiter(itertools.chain.from_iterable(lists), dtype=np.int64, count=int(lens.sum()))
+
+    dist = haversine_m(A.lat[ia], A.lon[ia], B.lat[ib], B.lon[ib])
+    # Time tolerance depends on behaviour: if at least one person is stationary (café, park,
+    # bus stop) allow the full window; if both are moving only near-simultaneous passes count.
+    one_still = np.minimum(A.speed[ia], B.speed[ib]) < p.still_speed_ms
+    tol = np.where(one_still, p.window_s, min(p.moving_window_s, p.window_s))
+    ok = (dist <= p.radius_m) & (np.abs(A.t[ia] - B.t[ib]) <= tol)
+    ia, ib, dist = ia[ok], ib[ok], dist[ok]
+
+    order = np.lexsort((dist, ia))           # best (closest) partner for each of my samples
+    ia, ib, dist = ia[order], ib[order], dist[order]
+    first = np.ones(len(ia), bool)
+    first[1:] = ia[1:] != ia[:-1]
+    return ia[first], ib[first], dist[first]
+
+
 def find_crossings(a_points, b_points, p: Params = Params()) -> list[Crossing]:
     A, B = resample(a_points, p), resample(b_points, p)
     if len(A) == 0 or len(B) == 0:
@@ -120,28 +163,13 @@ def find_crossings(a_points, b_points, p: Params = Params()) -> list[Crossing]:
     XA = np.column_stack([to_xyz(A.lat, A.lon), (A.t - t0) * kt])
     XB = np.column_stack([to_xyz(B.lat, B.lon), (B.t - t0) * kt])
 
-    # Chebyshev (p=inf) box in (x,y,z,t): a cheap superset of "within radius AND within window".
-    lists = cKDTree(XA).query_ball_tree(cKDTree(XB), r=p.radius_m, p=np.inf)
-    lens = np.fromiter((len(l) for l in lists), dtype=np.int64, count=len(lists))
-    if lens.sum() == 0:
+    tree = cKDTree(XB)
+    parts = [_closest(A, B, XA, tree, lo, hi, p) for lo, hi in _slices(XA, tree, p)]
+    if not parts:
         return []
-    ia = np.repeat(np.arange(len(lists)), lens)
-    ib = np.fromiter(itertools.chain.from_iterable(lists), dtype=np.int64, count=int(lens.sum()))
-
-    dist = haversine_m(A.lat[ia], A.lon[ia], B.lat[ib], B.lon[ib])
-    # Time tolerance depends on behaviour: if at least one person is stationary (café, park,
-    # bus stop) allow the full window; if both are moving only near-simultaneous passes count.
-    one_still = np.minimum(A.speed[ia], B.speed[ib]) < p.still_speed_ms
-    tol = np.where(one_still, p.window_s, min(p.moving_window_s, p.window_s))
-    ok = (dist <= p.radius_m) & (np.abs(A.t[ia] - B.t[ib]) <= tol)
-    ia, ib, dist = ia[ok], ib[ok], dist[ok]
+    ia, ib, dist = (np.concatenate(c) for c in zip(*parts))
     if len(ia) == 0:
         return []
-
-    order = np.lexsort((dist, ia))           # best (closest) partner for each of my samples
-    ia, ib, dist = ia[order], ib[order], dist[order]
-    first = np.r_[True, ia[1:] != ia[:-1]]
-    ia, ib, dist = ia[first], ib[first], dist[first]
 
     ta = A.t[ia]
     merge_dist = p.merge_dist_m if p.merge_dist_m is not None else 3 * p.radius_m

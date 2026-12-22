@@ -18,6 +18,12 @@ database container), one worker, one check at a time, 900 MB memory cap, 80 MB u
 5. Put HTTPS in front of it (section 2), then open `https://<your-domain>` and create an
    account with your invite code.
 
+**Without building:** DevStore publishes each release as `ghcr.io/qawalah/crosspaths`. In
+`docker-compose.yml`, comment out `build: .`, uncomment the `image:` line and remove the four
+code mounts (`./server`, `./crosspaths`, `./wsgi.py`, `./VERSION`), keeping `./data`. Then you
+only need `docker-compose.yml` and `.env` on the host: start with `docker compose up -d`, and
+update with `docker compose pull && docker compose up -d`.
+
 Data lives in `./data` next to `docker-compose.yml` (SQLite DB, encrypted timelines,
 `keys.json`). It must be on persistent storage and backed up: **losing `keys.json` signs
 everyone out and makes stored uploads unreadable.** Uploads themselves are purged per each
@@ -35,8 +41,9 @@ and geolocation, and the data is location-related. The container listens on plai
 - a tunnel (e.g. Cloudflare Tunnel) if the host has no public IP.
 
 With a reverse proxy on the same host, publish the port on localhost only
-(`"127.0.0.1:8787:8787"` in `docker-compose.yml`) so plain HTTP isn't reachable from outside.
-Set `INVITE_CODE`, and `ALLOW_REGISTRATION=false` once everyone has joined.
+(`BIND=127.0.0.1` in `.env`) so plain HTTP isn't reachable from outside.
+Set `PUBLIC_URL` to your HTTPS address so invite links always use it (without it, the proxy must
+send `X-Forwarded-Proto: https`). Set `INVITE_CODE`, and `ALLOW_REGISTRATION=false` once everyone has joined.
 
 ### The Android/iOS app: a backup address, switching automatically
 
@@ -75,6 +82,9 @@ Never delete or overwrite `data/`.
 ## 4. Settings you'll likely touch (`.env`)
 
 - `INVITE_CODE`, `ALLOW_REGISTRATION=false` once everyone has joined
+- `PUBLIC_URL`: the HTTPS address people open, used in invite links; `BIND=127.0.0.1` behind a
+  reverse proxy on the same host
+- `LIMIT_*`, `CHECK_INVITE_DAYS`: daily limits per person, and how long an unanswered check stays open
 - `MAP_STYLE_URL` if you'd rather use MapTiler / Stadia (key in the URL)
 - `MAX_UPLOAD_MB`: the whole JSON is parsed in RAM (~5-10x file size). Raise it only with more
   RAM (and raise `mem_limit` in `docker-compose.yml` to match).

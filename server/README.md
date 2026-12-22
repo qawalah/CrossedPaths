@@ -21,7 +21,7 @@ crosspaths/            python package
 server/                Flask API, SQLite schema, encrypted storage, background runner, web app (static/)
 wsgi.py, Dockerfile, docker-compose.yml, .env.example, DEPLOY.md
 sql/schema.sql         Postgres + PostGIS schema for the scaled-up version (not used by the PoC server)
-tests/                 synthetic two-person week; engine + API + secure-prototype tests (23 total)
+tests/                 synthetic two-person week; engine + API + secure-prototype tests
 samples/               generated demo files
 ```
 

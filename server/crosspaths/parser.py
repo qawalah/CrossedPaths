@@ -11,7 +11,9 @@ changed the format more than once - verify against a fresh export before shippin
 from __future__ import annotations
 
 import json
+import math
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -21,6 +23,9 @@ from .geo import haversine_m
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 _EPOCH = re.compile(r"\d+(?:\.\d+)?")
+MIN_T = 946684800.0            # 2000-01-01: older "times" are almost always a parsing mistake
+# What a malformed item can raise. One bad item is skipped; it never costs the whole file.
+_BAD_ITEM = (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError)
 
 
 @dataclass
@@ -81,16 +86,42 @@ def _e7(d, la="latitudeE7", lo="longitudeE7"):
     return d[la] / 1e7, d[lo] / 1e7
 
 
+def _pt(x):
+    """A position that is either the text itself (iOS: "geo:48.85,2.29") or {"latLng": text} (Android)."""
+    return _latlng(x.get("latLng") if isinstance(x, dict) else x)
+
+
+def _acc(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _ok(t, lat, lon) -> bool:
+    return (t is not None and lat is not None and lon is not None and MIN_T <= t <= time.time() + 86400
+            and abs(lat) <= 90 and abs(lon) <= 180 and not (lat == 0 and lon == 0))
+
+
+def _each(items, read) -> list[Point]:
+    """read(item) -> points, for every item that isn't malformed."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        try:
+            out += read(it)
+        except _BAD_ITEM:
+            continue
+    return out
+
+
 # ---------- format 1: Records.json ----------
 
 def _parse_records(data) -> list[Point]:
-    out = []
-    for loc in data.get("locations", []):
-        t = _ts(loc.get("timestamp") or loc.get("timestampMs"))
-        ll = _e7(loc)
-        if t is not None and ll:
-            out.append(Point(t, ll[0], ll[1], loc.get("accuracy"), "record"))
-    return out
+    def read(loc):
+        t, ll = _ts(loc.get("timestamp") or loc.get("timestampMs")), _e7(loc)
+        return [Point(t, *ll, _acc(loc.get("accuracy")), "record")] if t is not None and ll else []
+    return _each(data.get("locations"), read)
 
 
 # ---------- format 2: Semantic Location History ----------
@@ -106,8 +137,8 @@ def _spread_times(chain, t0, t1):
 
 
 def _parse_semantic_history(objs) -> list[Point]:
-    out = []
-    for o in objs:
+    def read(o):
+        out = []
         if "placeVisit" in o:
             v = o["placeVisit"]
             d = v.get("duration", {})
@@ -127,80 +158,61 @@ def _parse_semantic_history(objs) -> list[Point]:
                     t = _ts(p.get("timestamp") or p.get("timestampMs"))
                     ll = _e7(p, "latE7", "lngE7")
                     if t is not None and ll:
-                        out.append(Point(t, *ll, p.get("accuracyMeters"), "path"))
-                continue
+                        out.append(Point(t, *ll, _acc(p.get("accuracyMeters")), "path"))
+                return out
             chain = [_e7(a.get("startLocation"))]
             chain += [_e7(w, "latE7", "lngE7") for w in (a.get("waypointPath") or {}).get("waypoints", [])]
             chain.append(_e7(a.get("endLocation")))
             chain = [c for c in chain if c]
             if len(chain) >= 2 and t0 is not None and t1 is not None:
                 out += _spread_times(chain, t0, t1)
-    return out
+        return out
+    return _each(objs, read)
 
 
 # ---------- format 3: on-device export ----------
 
 def _parse_segments(segs) -> list[Point]:
-    out = []
-    for s in segs:
+    def read(s):
+        out = []
         t0, t1 = _ts(s.get("startTime")), _ts(s.get("endTime"))
-        for p in s.get("timelinePath") or []:
-            ll = _latlng(p.get("point"))
-            t = _ts(p.get("time"))
+
+        def path_point(p):
+            ll, t = _latlng(p.get("point")), _ts(p.get("time"))
             if t is None and t0 is not None and p.get("durationMinutesOffsetFromStartTime") is not None:
                 t = t0 + 60 * float(p["durationMinutesOffsetFromStartTime"])
-            if ll and t is not None:
-                out.append(Point(t, *ll, None, "path"))
+            return [Point(t, *ll, None, "path")] if ll and t is not None else []
+        out += _each(s.get("timelinePath"), path_point)
         v = s.get("visit")
         if v and t0 is not None and t1 is not None:
-            loc = (v.get("topCandidate") or {}).get("placeLocation")
-            ll = _latlng(loc.get("latLng") if isinstance(loc, dict) else loc)
+            ll = _pt((v.get("topCandidate") or {}).get("placeLocation"))
             if ll:
                 out += [Point(t0, *ll, None, "visit"), Point(t1, *ll, None, "visit")]
         a = s.get("activity")
         if a and t0 is not None and t1 is not None:
-            st = _latlng((a.get("start") or {}).get("latLng"))
-            en = _latlng((a.get("end") or {}).get("latLng"))
+            st, en = _pt(a.get("start")), _pt(a.get("end"))
             if st:
                 out.append(Point(t0, *st, None, "activity"))
             if en:
                 out.append(Point(t1, *en, None, "activity"))
-    return out
+        return out
+    return _each(segs, read)
 
 
 def _parse_raw_signals(sigs) -> list[Point]:
-    out = []
-    for s in sigs:
+    def read(s):
         pos = s.get("position")
         if not isinstance(pos, dict):
-            continue
-        ll = _latlng(pos.get("LatLng") or pos.get("latLng"))
-        t = _ts(pos.get("timestamp"))
-        if ll and t is not None:
-            out.append(Point(t, *ll, pos.get("accuracyMeters"), "record"))
-    return out
+            return []
+        ll, t = _latlng(pos.get("LatLng") or pos.get("latLng")), _ts(pos.get("timestamp"))
+        return [Point(t, *ll, _acc(pos.get("accuracyMeters")), "record")] if ll and t is not None else []
+    return _each(sigs, read)
 
 
 def _parse_photo_points(items) -> list[Point]:
     """CrossPaths' own format: GPS EXIF pulled from the phone's photo library.
     [{"t": unix_seconds, "lat": .., "lon": .., "acc": metres|null}, ...]"""
-    out = []
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        try:
-            t, lat, lon = float(it["t"]), float(it["lat"]), float(it["lon"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if abs(lat) > 90 or abs(lon) > 180:
-            continue
-        acc = it.get("acc")
-        try:
-            acc = float(acc) if acc is not None else None
-        except (TypeError, ValueError):
-            acc = None
-        out.append(Point(t, lat, lon, acc, "record"))
-    return out
+    return _each(items, lambda it: [Point(float(it["t"]), float(it["lat"]), float(it["lon"]), _acc(it.get("acc")), "record")])
 
 
 # ---------- entry points ----------
@@ -219,6 +231,7 @@ def parse_timeline(data) -> Track:
         pts, fmt = _parse_photo_points(data["photoPoints"]), "photo-library"
     else:
         raise ValueError("Unrecognised Timeline export format")
+    pts = [p for p in pts if _ok(p.t, p.lat, p.lon)]
     pts.sort(key=lambda p: p.t)
     dedup, last = [], None
     for p in pts:

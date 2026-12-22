@@ -431,7 +431,7 @@ def test_old_database_is_migrated():
     init_db(d)
     con = sqlite3.connect(os.path.join(d, "crosspaths.db"))
     assert con.execute("SELECT place FROM crossing_events").fetchone()[0] is None
-    assert con.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 2
     con.close()
     shutil.rmtree(d, ignore_errors=True)
 

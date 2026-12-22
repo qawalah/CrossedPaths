@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS connections (
     status       TEXT NOT NULL CHECK (status IN ('pending','accepted','declined','blocked')),
     created_at   REAL NOT NULL,
     responded_at REAL,
+    -- the requester's half of a check, sent along with the request; cleared once it's answered
+    ask_upload_id TEXT, ask_radius_m INTEGER, ask_window_s INTEGER, ask_from REAL, ask_to REAL,
     CHECK (requester_id <> addressee_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS connections_pair_uq
@@ -50,7 +52,8 @@ CREATE TABLE IF NOT EXISTS checks (
     finished_at   REAL,
     expires_at    REAL NOT NULL,
     results_expire REAL,
-    error         TEXT
+    error         TEXT,
+    no_overlap    INTEGER NOT NULL DEFAULT 0   -- 1: the two timelines cover different dates
 );
 
 CREATE TABLE IF NOT EXISTS check_participants (
@@ -63,6 +66,7 @@ CREATE TABLE IF NOT EXISTS check_participants (
     track_json   TEXT,                         -- the user's OWN thinned track, for their map only
     PRIMARY KEY (check_id, user_id)
 );
+CREATE INDEX IF NOT EXISTS check_participants_user_idx ON check_participants (user_id);
 
 CREATE TABLE IF NOT EXISTS crossing_events (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
