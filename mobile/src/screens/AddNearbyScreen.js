@@ -2,25 +2,27 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Location from "expo-location";
 import { Accelerometer } from "expo-sensors";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Share, Text, Vibration, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, Vibration, View } from "react-native";
+import { Text, TextInput } from "../components/AppText";
 import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "../components/Button";
 import Card from "../components/Card";
-import Icon from "../components/Icon";
-import TimelineChoice from "../components/TimelineChoice";
+import UploadPicker from "../components/UploadPicker";
 import { useToast } from "../components/Toast";
-import { Field, ModalHeader, Notice, Segmented, TextButton } from "../components/ui";
-import { Api, getServerState, hostOf } from "../api";
-import { failureText } from "../people";
-import { colors, unusualSettings } from "../theme";
-import { PRIVACY } from "./NewCheckModal";
+import { Api } from "../api";
+import { colors } from "../theme";
+import Icon from "../components/Icon";
+import { H, onLanguage, pl, serverMsg, t } from "../i18n";
 
-const MODES = [
-  ["show", "My code"],
-  ["scan", "Scan"],
-  ["shake", "Shake"],
+let MODES;
+onLanguage(() => {
+  MODES = [
+  ["show", t("Show my code")],
+  ["scan", t("Scan")],
+  ["shake", t("Shake")],
 ];
+});
 
 /** Pull the code out of whatever was scanned or typed: an invite URL (…/pair/CODE),
  * a crosspaths://pair/CODE link, or the bare code. */
@@ -35,7 +37,7 @@ export function codeFrom(text) {
 // Meet someone in person: one shows a code (or shares a link), the other scans it - or both
 // shake their phones together. Either way you're connected immediately and, if you both have a
 // timeline uploaded, the check runs straight away: doing this together IS both of you agreeing.
-export default function AddNearbyScreen({ route, navigation, uploads, loaded, onDone, onPaired }) {
+export default function AddNearbyScreen({ route, navigation, uploads, loaded, onDone }) {
   const insets = useSafeAreaInsets();
   const linkCode = route.params && route.params.code ? codeFrom(route.params.code) : null;
   const [mode, setMode] = useState(linkCode ? "scan" : "show");
@@ -43,56 +45,69 @@ export default function AddNearbyScreen({ route, navigation, uploads, loaded, on
   const [result, setResult] = useState(null); // pairing result from the server
 
   useEffect(() => {
-    if (uploads[0] && !uploads.some((u) => u.id === uploadId)) setUploadId(uploads[0].id);
-  }, [uploads, uploadId]);
-  // A link from another server can't work here, and the app never changes server by itself.
-  const linkServer = route.params && route.params.server;
-  const { home, alt } = getServerState();
-  const foreign = linkServer && ![home, alt].some((a) => a && hostOf(a).toLowerCase() === hostOf(linkServer).toLowerCase()) ? hostOf(linkServer) : null;
+    if (!uploadId && uploads[0]) setUploadId(uploads[0].id);
+  }, [uploads]);
 
   const finish = useCallback(
     (r) => {
       setResult(r);
       Vibration.vibrate(60);
-      onPaired && onPaired();
       onDone && onDone();
     },
-    [onDone, onPaired]
+    [onDone]
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.panel }}>
-      <ModalHeader title="Meet in person" onClose={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
-        {result ? (
-          <PairResult result={result} navigation={navigation} onAgain={() => setResult(null)} />
-        ) : !loaded ? (
-          // Opened straight from an invite link: wait for your timelines, so connecting
-          // knows which one to use instead of connecting with none.
-          <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} style={{ marginTop: 30 }} />
-        ) : (
-          <>
-            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>Connecting this way counts as both of you agreeing to a check. {PRIVACY}</Text>
-            {foreign ? (
-              <Notice kind="warn" style={{ marginTop: 14 }}>
-                This invite is from another server ({foreign}), so it won't work with your account here. Ask them which server to use.
-              </Notice>
-            ) : null}
-            {uploads.length ? (
-              <TimelineChoice uploads={uploads} value={uploadId} onChange={setUploadId} navigation={navigation} />
-            ) : (
-              <Notice action="Add my timeline" onAction={() => navigation.navigate("Import")} style={{ marginTop: 14 }}>
-                Add your timeline first to check right away. Without one you'll only be connected.
-              </Notice>
-            )}
-            <Segmented label="How to connect" options={MODES} value={mode} onChange={setMode} style={{ marginTop: 18 }} />
-            {mode === "show" ? <ShowCode uploadId={uploadId} onPaired={finish} /> : null}
-            {mode === "scan" ? <ScanCode uploadId={uploadId} initialCode={foreign ? null : linkCode} onPaired={finish} /> : null}
-            {mode === "shake" ? <ShakeToPair uploadId={uploadId} onPaired={finish} /> : null}
-          </>
-        )}
-      </ScrollView>
-    </View>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.panel }}
+      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 40 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{t("Meet in person")}</Text>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={12}>
+          <Text style={{ color: colors.muted, fontSize: 15 }}>{t("Close")}</Text>
+        </Pressable>
+      </View>
+      <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>
+        {t("Connect with someone next to you and check right away whether your paths have crossed before. Doing this together counts as both of you agreeing to the check - they'll only see when and roughly where you crossed, never your route.")}
+      </Text>
+
+      {result ? (
+        <PairResult result={result} navigation={navigation} onAgain={() => setResult(null)} />
+      ) : !loaded ? (
+        // Opened straight from an invite link: wait for your uploads, so "Connect & check"
+        // knows which timeline to use instead of connecting with none.
+        <ActivityIndicator color={colors.accent} style={{ marginTop: 30 }} />
+      ) : (
+        <>
+          <Text style={{ color: colors.muted, fontSize: 13, marginTop: 18, marginBottom: 6 }}>{t("Your timeline for the check")}</Text>
+          {uploads.length ? (
+            <UploadPicker uploads={uploads} value={uploadId} onChange={setUploadId} />
+          ) : (
+            <Text style={{ color: colors.warn, fontSize: 13, lineHeight: 18 }}>
+              {t("You haven't uploaded a timeline, so you'll be connected but no check will run. Import one on the Import tab first to check straight away.")}
+            </Text>
+          )}
+
+          <View style={{ flexDirection: "row", backgroundColor: colors.panel2, borderRadius: 12, padding: 3, marginTop: 18 }}>
+            {MODES.map(([m, label]) => (
+              <Pressable
+                key={m}
+                onPress={() => setMode(m)}
+                style={{ flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center", backgroundColor: mode === m ? colors.panel : "transparent" }}
+              >
+                <Text style={{ color: mode === m ? colors.text : colors.muted, fontWeight: "700", fontSize: 14 }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {mode === "show" ? <ShowCode uploadId={uploadId} onPaired={finish} /> : null}
+          {mode === "scan" ? <ScanCode uploadId={uploadId} initialCode={linkCode} onPaired={finish} /> : null}
+          {mode === "shake" ? <ShakeToPair uploadId={uploadId} onPaired={finish} /> : null}
+        </>
+      )}
+    </ScrollView>
   );
 }
 
@@ -138,9 +153,10 @@ function ShowCode({ uploadId, onPaired }) {
 
   if (err) {
     return (
-      <Notice kind="bad" action="Try again" onAction={make} style={{ marginTop: 16 }}>
-        {err}
-      </Notice>
+      <Card style={{ marginTop: 16 }}>
+        <Text style={{ color: colors.bad }}>{err}</Text>
+        <Button title={t("Try again")} variant="ghost" onPress={make} style={{ marginTop: 10 }} />
+      </Card>
     );
   }
   if (!code) return <ActivityIndicator color={colors.accent} style={{ marginTop: 30 }} />;
@@ -157,27 +173,27 @@ function ShowCode({ uploadId, onPaired }) {
         {pretty}
       </Text>
       <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>
-        {expired ? "This code has run out." : `Ask them to scan it in CrossPaths. Runs out in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+        {expired ? t("This code expired.") : t("Ask them to scan it in CrossPaths · valid {time}", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}
       </Text>
       {expired ? (
-        <Button title="New code" onPress={make} style={{ marginTop: 14, alignSelf: "stretch" }} />
+        <Button title={t("New code")} onPress={make} style={{ marginTop: 14, alignSelf: "stretch" }} />
       ) : (
         <Button
-          title="Share invite link"
+          title={t("Share invite link")}
           variant="ghost"
           style={{ marginTop: 14, alignSelf: "stretch" }}
           onPress={async () => {
             try {
               // The share sheet includes AirDrop on iPhone and Quick Share / Nearby Share on Android.
-              await Share.share({ message: `Connect with me on CrossPaths and check if our paths crossed: ${code.url}` });
+              await Share.share({ message: `${t("Connect with me on CrossPaths and check if our paths crossed:")} ${code.url}` });
             } catch (e) {
-              toast("Couldn't open sharing", true);
+              toast(t("Couldn't open the share sheet"), true);
             }
           }}
         />
       )}
-      <Text style={{ color: colors.muted, fontSize: 13, marginTop: 10, textAlign: "center", lineHeight: 18 }}>
-        It works once, for someone on the same CrossPaths server as you.
+      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 10, textAlign: "center", lineHeight: 17 }}>
+        {t("Single use. The link works for someone on the same CrossPaths server as you.")}
       </Text>
     </View>
   );
@@ -185,7 +201,7 @@ function ShowCode({ uploadId, onPaired }) {
 
 // ---------------- scan a QR (or type the code) ----------------
 function ScanCode({ uploadId, initialCode, onPaired }) {
-  const [error, setError] = useState(null);
+  const toast = useToast();
   const [perm, requestPerm] = useCameraPermissions();
   const [typed, setTyped] = useState("");
   const [preview, setPreview] = useState(null); // { code, from, they_have_timeline, ... }
@@ -202,25 +218,24 @@ function ScanCode({ uploadId, initialCode, onPaired }) {
       const code = codeFrom(raw);
       if (!code) {
         reject();
-        setError("That isn't a CrossPaths code.");
+        toast(t("That isn't a CrossPaths code"), true);
         return;
       }
       scanning.current = false;
-      setError(null);
       setBusy(true);
       try {
         const p = await Api.pairPreview(code);
-        if (p.mine) throw new Error("That's your own code. The other person needs to scan it.");
+        if (p.mine) throw new Error(t("That's your own code. The other person needs to scan it."));
         setPreview({ ...p, code });
       } catch (e) {
         reject();
-        setError(e.message);
+        toast(e.message, true);
         scanning.current = true;
       } finally {
         setBusy(false);
       }
     },
-    []
+    [toast]
   );
 
   useEffect(() => {
@@ -229,11 +244,10 @@ function ScanCode({ uploadId, initialCode, onPaired }) {
 
   async function connect() {
     setBusy(true);
-    setError(null);
     try {
       onPaired(await Api.pairRedeem(preview.code, uploadId));
     } catch (e) {
-      setError(e.message);
+      toast(e.message, true);
       setBusy(false);
     }
   }
@@ -241,18 +255,17 @@ function ScanCode({ uploadId, initialCode, onPaired }) {
   if (preview) {
     return (
       <Card style={{ marginTop: 16 }}>
-        <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>Connect with @{preview.from}?</Text>
+        <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{t("Connect with {who}?", { who: H(preview.from) })}</Text>
         <Text style={{ color: colors.muted, marginTop: 6, lineHeight: 20 }}>
           {preview.they_have_timeline
             ? uploadId
-              ? `You'll be connected and your paths checked right away${unusualSettings(preview).replace(" ·", ",")}.`
-              : "You'll be connected. To check your paths, add your timeline."
-            : `You'll be connected. @${preview.from} hasn't added a timeline yet, so you can't check paths until then.`}
+              ? t("You'll be connected and your paths checked right away. They'll only see when and roughly where you crossed.")
+              : t("You'll be connected. No check will run until you upload a timeline.")
+            : t("You'll be connected. {who} hasn't uploaded a timeline, so no check will run yet.", { who: H(preview.from) })}
         </Text>
-        {error ? <Notice kind="bad" style={{ marginTop: 12 }}>{error}</Notice> : null}
         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-          <Button title="Cancel" variant="ghost" onPress={() => { setPreview(null); scanning.current = true; }} disabled={busy} />
-          <Button title={preview.they_have_timeline && uploadId ? "Connect & check" : uploadId ? "Connect" : "Connect only"} onPress={connect} loading={busy} style={{ flex: 1 }} />
+          <Button title={t("Cancel")} variant="ghost" onPress={() => { setPreview(null); scanning.current = true; }} disabled={busy} />
+          <Button title={preview.they_have_timeline && uploadId ? t("Connect & check") : t("Connect")} onPress={connect} loading={busy} style={{ flex: 1 }} />
         </View>
       </Card>
     );
@@ -260,13 +273,12 @@ function ScanCode({ uploadId, initialCode, onPaired }) {
 
   return (
     <View style={{ marginTop: 16 }}>
-      {error ? <Notice kind="bad" style={{ marginBottom: 12 }}>{error}</Notice> : null}
       {!perm ? (
         <ActivityIndicator color={colors.accent} />
       ) : !perm.granted ? (
         <Card>
-          <Text style={{ color: colors.text }}>CrossPaths needs the camera to scan the other person's code.</Text>
-          <Button title="Allow camera" onPress={requestPerm} style={{ marginTop: 10 }} />
+          <Text style={{ color: colors.text }}>{t("CrossPaths needs the camera to scan the other person's code.")}</Text>
+          <Button title={t("Allow camera")} onPress={requestPerm} style={{ marginTop: 10 }} />
         </Card>
       ) : (
         <View style={{ height: 300, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.line }}>
@@ -285,20 +297,19 @@ function ScanCode({ uploadId, initialCode, onPaired }) {
           ) : null}
         </View>
       )}
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", marginTop: 16 }}>
-        <Field
-          label="Or type their code"
-          style={{ flex: 1 }}
+      <Text style={{ color: colors.muted, fontSize: 13, marginTop: 16, marginBottom: 6 }}>{t("Or type their code")}</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <TextInput
           value={typed}
           onChangeText={setTyped}
           placeholder="ABCDE 12345"
+          placeholderTextColor={colors.muted}
           autoCapitalize="characters"
           autoCorrect={false}
-          returnKeyType="go"
-          onSubmitEditing={() => typed.trim() && !busy && look(typed)}
-          inputStyle={{ letterSpacing: 1.5 }}
+          onSubmitEditing={() => look(typed)}
+          style={{ flex: 1, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 11, color: colors.text, letterSpacing: 1.5 }}
         />
-        <Button title="Continue" onPress={() => look(typed)} disabled={!typed.trim() || busy} />
+        <Button title={t("Go")} onPress={() => look(typed)} disabled={!typed.trim() || busy} />
       </View>
     </View>
   );
@@ -396,32 +407,34 @@ function ShakeToPair({ uploadId, onPaired }) {
     return (
       <Card style={{ marginTop: 16 }}>
         <Text style={{ color: colors.text, lineHeight: 20 }}>
-          Shaking needs your location, to tell that your two phones are together. Allow location for CrossPaths in your phone's
-          settings, or use a code instead.
+          {t("Shaking needs your location, so the server can tell your two phones were together. Allow location for CrossPaths in your phone's settings, or use the QR code instead.")}
         </Text>
       </Card>
     );
   }
 
   const status = {
-    ready: fix ? "Hold your phones side by side and shake them together." : "Finding your location…",
-    sending: "Shaken! Looking for the other phone…",
-    waiting: "Looking for the other phone… keep this screen open.",
-    ambiguous: "Several people shook at the same moment nearby. Use a code instead, so you connect with the right person.",
-    timeout: "Didn't find the other phone. Shake again at the same moment, or use a code.",
+    ready: fix ? t("Hold your phones side by side and shake them together.") : t("Finding your location…"),
+    sending: t("Shaken! Looking for the other phone…"),
+    waiting: t("Looking for the other phone… keep this screen open."),
+    ambiguous: t("Several people shook at the same moment nearby. Use the QR code instead, so you connect with the right person."),
+    timeout: t("Didn't find the other phone. Shake again at the same moment - or use the QR code."),
     error: msg,
   }[state];
 
   return (
     <View style={{ alignItems: "center", marginTop: 24 }}>
-      <Icon name="phone" size={64} strokeWidth={1.3} color={colors.accent} />
-      <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontSize: 16, fontWeight: "700", textAlign: "center", marginTop: 12, lineHeight: 22 }}>{status}</Text>
+      <Icon name={state === "waiting" || state === "sending" ? "nearby" : "people"} size={64} color={colors.accent} strokeWidth={1.5} />
+      <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", textAlign: "center", marginTop: 12, lineHeight: 22 }}>{status}</Text>
       {state === "waiting" || state === "sending" ? <ActivityIndicator color={colors.accent} style={{ marginTop: 12 }} /> : null}
-      {(state === "timeout" || state === "ambiguous" || state === "error") && fix ? (
-        <Button title="Look again" variant="ghost" onPress={() => { setState("ready"); send(); }} style={{ marginTop: 14, alignSelf: "stretch" }} />
+      {fix ? (
+        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 10 }}>{t("Location ready (±{n} m)", { n: Math.round(fix.coords.accuracy || 0) })}</Text>
       ) : null}
-      <Text style={{ color: colors.muted, fontSize: 13, marginTop: 16, textAlign: "center", lineHeight: 18 }}>
-        You both need this screen open. Your location is only used to match the two shakes and is deleted within minutes.
+      {(state === "timeout" || state === "ambiguous" || state === "error") && fix ? (
+        <Button title={t("I shook - try again")} variant="ghost" onPress={() => { setState("ready"); send(); }} style={{ marginTop: 14, alignSelf: "stretch" }} />
+      ) : null}
+      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 16, textAlign: "center", lineHeight: 17 }}>
+        {t("Both of you need this screen open and an internet connection to your CrossPaths server. Your location is used only to match the two shakes and is deleted within minutes.")}
       </Text>
     </View>
   );
@@ -445,48 +458,40 @@ function PairResult({ result, navigation, onAgain }) {
     return () => clearInterval(id);
   }, [check && check.id, check && check.status]);
 
-  // Crossed: that's what you came for, so go straight to it after a moment to read "Connected".
-  const crossed = !!(check && check.status === "done" && check.events_count);
-  useEffect(() => {
-    if (!crossed) return;
-    const t = setTimeout(() => navigation.replace("Results", { checkId: check.id }), 1200);
-    return () => clearTimeout(t);
-  }, [crossed]);
-
   return (
-    <View style={{ marginTop: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Icon name="check" size={26} color={colors.good} strokeWidth={2.4} />
-        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 19, fontWeight: "800", flex: 1 }}>
-          Connected with @{result.other}
-        </Text>
+    <Card style={{ marginTop: 18 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="ok" size={22} color={colors.good} />
+        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", flexShrink: 1 }}>{t("Connected with {who}", { who: H(result.other) })}</Text>
       </View>
-      {result.note ? <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>{result.note}</Text> : null}
+      {result.note ? <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>{serverMsg(result.note)}</Text> : null}
       {check ? (
-        <View accessibilityLiveRegion="polite" style={{ marginTop: 14 }}>
-          {check.status === "running" ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <ActivityIndicator color={colors.accent} />
-              <Text style={{ color: colors.muted, fontSize: 15 }}>Checking your paths…</Text>
-            </View>
-          ) : check.status === "done" ? (
-            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22 }}>
-              {crossed ? `You crossed ${check.events_count === 1 ? "once" : `${check.events_count} times`}. Opening the results…` : "Your paths didn't cross."}
+        check.status === "running" ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 }}>
+            <ActivityIndicator color={colors.accent} />
+            <Text style={{ color: colors.muted }}>{t("Checking where your paths crossed…")}</Text>
+          </View>
+        ) : check.status === "done" ? (
+          <>
+            <Text style={{ color: colors.text, marginTop: 12, fontSize: 15 }}>
+              {check.events_count ? t("{c} found", { c: pl("crossings", check.events_count) }) : t("Your paths never crossed")}
             </Text>
-          ) : (
-            <Text style={{ color: colors.bad, lineHeight: 20 }}>{failureText(check)}</Text>
-          )}
-        </View>
+            {check.events_count ? (
+              <Button
+                title={t("View crossings")}
+                onPress={() => {
+                  navigation.goBack();
+                  navigation.navigate("Results", { checkId: check.id });
+                }}
+                style={{ marginTop: 12 }}
+              />
+            ) : null}
+          </>
+        ) : (
+          <Text style={{ color: colors.bad, marginTop: 12 }}>{check.error ? serverMsg(check.error) : t("The check couldn't run.")}</Text>
+        )
       ) : null}
-      {crossed ? null : (
-        <>
-          {check && check.status === "done" ? (
-            <Button title="See why" variant="ghost" onPress={() => navigation.replace("Results", { checkId: check.id })} style={{ marginTop: 18 }} />
-          ) : null}
-          <Button title="Done" onPress={() => navigation.navigate("Main", { screen: "People" })} style={{ marginTop: 10 }} />
-          <TextButton title="Connect with someone else" onPress={onAgain} style={{ marginTop: 6 }} />
-        </>
-      )}
-    </View>
+      <Button title={t("Meet someone else")} variant="ghost" onPress={onAgain} style={{ marginTop: 12 }} />
+    </Card>
   );
 }

@@ -39,3 +39,12 @@ export async function registerForPushNotifications() {
   }
   return pushToken;
 }
+
+export async function unregisterCurrentDevice(pushToken) {
+  if (!pushToken) return;
+  try {
+    await Api.unregisterDevice(pushToken);
+  } catch (e) {
+    /* best-effort */
+  }
+}

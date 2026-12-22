@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { fontFor, Text } from "./AppText";
 import Svg, { Line, Path, Rect, Text as SvgText } from "react-native-svg";
-import Button from "./Button";
-import Icon from "./Icon";
 import KindIcon from "./KindIcon";
-import { TextButton } from "./ui";
+import { H, RTL, pl, t } from "../i18n";
 import { computeStats, fmtHours, hourLabel, WEEKDAYS, WEEKDAYS_LONG } from "../stats";
-import { colors, dateStr, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, UI_LOCALE, unusualSettings, whereText } from "../theme";
+import { colors, dateStr, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, UI_LOCALE, whereText } from "../theme";
+import Icon from "./Icon";
 
 // Validated on the dark panel (see the data-viz palette check): one hue for every magnitude
 // chart, a fixed categorical order for the three crossing types.
@@ -19,8 +19,9 @@ function barPath(x, y, w, h, r) {
 }
 
 /** One-series column chart. Only the peak is labelled; tap a column to read it. */
-function Columns({ series, width, height = 120, tickEvery = 1, tickLabel = (s) => s.short, tip }) {
+function Columns({ series: given, width, height = 120, tickEvery = 1, tickLabel = (s) => s.short, tip }) {
   const [sel, setSel] = useState(null);
+  const series = useMemo(() => (RTL ? given.slice().reverse() : given), [given]); // time runs right to left in Arabic
   const top = 18, bottom = 20, plotH = height - top - bottom, n = series.length;
   const slot = width / n, bw = Math.max(2, Math.min(24, slot - 2));
   const max = Math.max(1, ...series.map((s) => s.value));
@@ -29,7 +30,7 @@ function Columns({ series, width, height = 120, tickEvery = 1, tickLabel = (s) =
   return (
     <View>
       <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: "700", minHeight: 18 }}>{sel != null ? tip(series[sel]) : " "}</Text>
-      <Svg width={width} height={height} accessible accessibilityLabel={`Chart. ${tip(series[peak])}`}>
+      <Svg width={width} height={height}>
         <Line x1={0} x2={width} y1={top + plotH + 0.5} y2={top + plotH + 0.5} stroke={colors.line} strokeWidth={1} />
         {series.map((s, i) => {
           const h = s.value ? Math.max(2, (s.value / max) * plotH) : 0;
@@ -43,6 +44,7 @@ function Columns({ series, width, height = 120, tickEvery = 1, tickLabel = (s) =
               x={i * slot + slot / 2 < 22 ? 0 : i * slot + slot / 2 > width - 22 ? width : i * slot + slot / 2}
               y={height - 5}
               fontSize={10}
+              fontFamily={fontFor(400)}
               fill={colors.muted}
               textAnchor={i * slot + slot / 2 < 22 ? "start" : i * slot + slot / 2 > width - 22 ? "end" : "middle"}
             >
@@ -55,7 +57,7 @@ function Columns({ series, width, height = 120, tickEvery = 1, tickLabel = (s) =
             x={shown * slot + slot / 2 < 16 ? 0 : shown * slot + slot / 2 > width - 16 ? width : shown * slot + slot / 2}
             y={top + plotH - (series[shown].value / max) * plotH - 5}
             fontSize={11}
-            fontWeight="700"
+            fontFamily={fontFor(700)}
             fill={colors.text}
             textAnchor={shown * slot + slot / 2 < 16 ? "start" : shown * slot + slot / 2 > width - 16 ? "end" : "middle"}
           >
@@ -77,11 +79,13 @@ function Card({ title, sub, children, table }) {
     <View style={{ backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginBottom: 10 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>
-          <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{title}</Text>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{title}</Text>
           {sub ? <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 2 }}>{sub}</Text> : null}
         </View>
         {table ? (
-          <TextButton title={asTable ? "Chart" : "Table"} accessibilityLabel={`${title}: show as ${asTable ? "a chart" : "a table"}`} onPress={() => setAsTable(!asTable)} style={{ marginTop: -14, marginBottom: -10, marginRight: -6 }} />
+          <Pressable onPress={() => setAsTable(!asTable)} hitSlop={10}>
+            <Text style={{ color: colors.accent2, fontSize: 12.5 }}>{asTable ? t("Chart") : t("Table")}</Text>
+          </Pressable>
         ) : null}
       </View>
       <View style={{ marginTop: 8 }}>
@@ -105,7 +109,6 @@ function Tile({ label, value, sub, onPress }) {
     <Pressable
       onPress={onPress}
       disabled={!onPress}
-      accessibilityRole={onPress ? "button" : undefined}
       style={{ flexBasis: "48%", flexGrow: 1, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 12 }}
     >
       <Text style={{ color: colors.muted, fontSize: 12.5 }}>{label}</Text>
@@ -117,7 +120,7 @@ function Tile({ label, value, sub, onPress }) {
 
 function HBar({ label, n, max, onPress }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${n}. Show on the map`} style={{ minHeight: 48, justifyContent: "center" }}>
+    <Pressable onPress={onPress} style={{ paddingVertical: 6 }}>
       <Text style={{ color: colors.text, fontSize: 13 }} numberOfLines={1}>
         {label}
       </Text>
@@ -130,24 +133,19 @@ function HBar({ label, n, max, onPress }) {
 }
 
 /** The summary a result opens on. Callbacks drill into the map & list. */
-export default function StatsDashboard({ events, check, onEvent, onPlace, onCity, onKind, onShowMap, onLegend, onWider, bottomInset }) {
+export default function StatsDashboard({ events, check, onEvent, onPlace, onCity, onKind, onShowMap, onLegend, bottomInset }) {
   const st = useMemo(() => computeStats(events), [events]);
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, 720) - 28 - 30; // screen padding + card padding
 
   if (!st) {
     return (
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 28, paddingBottom: bottomInset + 24, maxWidth: 720, width: "100%", alignSelf: "center" }}>
-        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 24, fontWeight: "800", lineHeight: 30 }}>
-          {check.no_overlap ? "Your timelines don't cover any of the same dates" : "Your paths didn't cross"}
+      <View style={{ alignItems: "center", padding: 40 }}>
+        <Text style={{ color: colors.text, fontSize: 64, fontWeight: "800" }}>0</Text>
+        <Text style={{ color: colors.muted, textAlign: "center", marginTop: 8 }}>
+          {t("Your paths didn't cross.")}
         </Text>
-        <Text style={{ color: colors.muted, fontSize: 15, marginTop: 10, lineHeight: 22 }}>
-          {check.no_overlap
-            ? "So there was nothing to compare. If either of you has a timeline from other dates, add it and check again."
-            : `You were never within ${check.radius_m} m of each other in the same ${check.window_min} minutes. Times with nothing recorded, and your home and work areas, are left out.`}
-        </Text>
-        {onWider ? <Button title={check.no_overlap ? "Check again" : "Try a wider search"} onPress={onWider} style={{ marginTop: 22 }} /> : null}
-      </ScrollView>
+      </View>
     );
   }
 
@@ -155,80 +153,78 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
   const tl = st.timeline;
   const tickEvery = Math.max(1, Math.ceil(tl.length / (st.monthly ? 6 : 8)));
   const peakTl = tl.reduce((b, s) => (s.value > b.value ? s : b), tl[0]);
-  const tip = (s) => `${s.value} crossing${s.value === 1 ? "" : "s"} · ${s.label}`;
+  const tip = (s) => `${pl("crossings", s.value)} · ${s.label}`;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: bottomInset + 24, maxWidth: 720, width: "100%", alignSelf: "center" }}>
       <View style={{ paddingHorizontal: 4, paddingTop: 6, paddingBottom: 14 }}>
         <Text style={{ color: colors.text, fontSize: 64, fontWeight: "800", lineHeight: 70 }}>{st.count.toLocaleString(UI_LOCALE)}</Text>
         <Text style={{ color: colors.text, fontSize: 16, marginTop: 2 }}>
-          time{st.count === 1 ? "" : "s"} your paths crossed with @{check.other}
+          {pl("times", st.count, { who: H(check.other) })}
         </Text>
         <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>
           {dateStr(st.first.t0)} – {dateStr(st.last.t0)}
-            {unusualSettings(check)}
         </Text>
       </View>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <Tile
-          label="Days you crossed"
+          label={t("Days you crossed")}
           value={st.days.toLocaleString(UI_LOCALE)}
-          sub={st.busiest.n > 1 && st.days > 1 ? `busiest: ${st.busiest.n} on ${dateStr(st.busiest.day.t0)}` : ""}
-          onPress={st.busiest.n > 1 && st.days > 1 ? () => onEvent(st.busiest.day.i) : null}
+          sub={st.days > 1 ? t("busiest: {n} on {date}", { n: st.busiest.n, date: dateStr(st.busiest.day.t0) }) : ""}
+          onPress={st.days > 1 ? () => onEvent(st.busiest.day.i) : null}
         />
         <Tile
-          label="Time together"
+          label={t("Time together")}
           value={fmtHours(st.minutes)}
-          sub={st.minutes >= 2880 ? `about ${Math.round(st.minutes / 1440)} days, all added up` : "all crossings added up"}
+          sub={st.minutes >= 2880 ? t("about {n} days, all added up", { n: Math.round(st.minutes / 1440) }) : t("all crossings added up")}
         />
         <Tile
-          label="Places"
+          label={t("Places")}
           value={st.nPlaces.toLocaleString(UI_LOCALE)}
-          sub={st.nCities > 1 ? `in ${st.nCities} cities` : st.cities.length ? `in ${st.cities[0][0]}` : ""}
+          sub={st.nCities > 1 ? t("in {n} cities", { n: st.nCities }) : st.cities.length ? t("in {city}", { city: st.cities[0][0] }) : ""}
         />
-        <Tile label="Longest" value={fmtHours(st.longest.duration_min)} sub={dateStr(st.longest.t0)} onPress={() => onEvent(st.longest.i)} />
+        <Tile label={t("Longest")} value={fmtHours(st.longest.duration_min)} sub={t("{date} · tap to see", { date: dateStr(st.longest.t0) })} onPress={() => onEvent(st.longest.i)} />
       </View>
 
-      <Card title="By type">
+      <Card title={t("By type")}>
         <View style={{ flexDirection: "row", gap: 2, height: 14, borderRadius: 7, overflow: "hidden", marginVertical: 6 }}>
           {kinds.map((k) => (
             <View key={k} style={{ flex: st.kinds[k], minWidth: 4, backgroundColor: KIND_COLOR[k] }} />
           ))}
         </View>
         {kinds.map((k) => (
-          <Pressable
-            key={k}
-            onPress={() => onKind(k)}
-            accessibilityRole="button"
-            accessibilityLabel={`${KIND_LABEL[k][1]}, ${st.kinds[k]}. Show on the map`}
-            style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
-          >
+          <Pressable key={k} onPress={() => onKind(k)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 }}>
             <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: KIND_COLOR[k] }} />
             <KindIcon kind={k} size={16} color={colors.muted} />
             <Text style={{ color: colors.text, flex: 1 }}>{KIND_LABEL[k][1]}</Text>
             <Text style={{ color: colors.text, fontWeight: "700" }}>{st.kinds[k]}</Text>
-            <Text style={{ color: colors.muted, width: 40, textAlign: "right" }}>{Math.round((st.kinds[k] / st.count) * 100)}%</Text>
+            <Text style={{ color: colors.muted, width: 40, textAlign: RTL ? "left" : "right" }}>{Math.round((st.kinds[k] / st.count) * 100)}%</Text>
           </Pressable>
         ))}
-        <TextButton title="What do the types mean?" onPress={onLegend} align="left" style={{ alignSelf: "flex-start", marginLeft: -8, marginBottom: -10 }} />
+        <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 6 }}>
+          {t("Tap a type to see just those on the map.")}{" "}
+          <Text style={{ color: colors.accent2 }} onPress={onLegend}>
+            {t("What do they mean?")}
+          </Text>
+        </Text>
       </Card>
 
       {st.places.length ? (
-        <Card title="Where you cross most">
+        <Card title={t("Where you cross most")}>
           {st.places.map(([p, n]) => (
             <HBar key={p} label={p} n={n} max={st.places[0][1]} onPress={() => onPlace(p)} />
           ))}
           {st.nPlaces > st.places.length ? (
             <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>
-              and {st.nPlaces - st.places.length} more place{st.nPlaces - st.places.length === 1 ? "" : "s"}
+              {t("and {x} more", { x: pl("places", st.nPlaces - st.places.length) })}
             </Text>
           ) : null}
         </Card>
       ) : null}
 
       {st.nCities > 1 ? (
-        <Card title="Cities">
+        <Card title={t("Cities")}>
           {st.cities.map(([c, n]) => (
             <HBar key={c} label={c} n={n} max={st.cities[0][1]} onPress={() => onCity(c)} />
           ))}
@@ -236,8 +232,8 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
       ) : null}
 
       <Card
-        title={st.monthly ? "Crossings per month" : "Crossings per year"}
-        sub={peakTl.value ? `Most in ${peakTl.label}: ${peakTl.value}` : ""}
+        title={st.monthly ? t("Crossings per month") : t("Crossings per year")}
+        sub={peakTl.value ? t("Most in {label}: {n}", { label: peakTl.label, n: peakTl.value }) : ""}
         table={{ rows: tl.map((s) => [s.label, s.value]) }}
       >
         <Columns
@@ -250,24 +246,23 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
         />
       </Card>
 
-      <Card title="Time of day" sub={`Most often around ${hourLabel(st.peakHour)}`} table={{ rows: st.hours.map((v, h) => [hourLabel(h), v]) }}>
+      <Card title={t("Time of day")} sub={t("Most often around {time}", { time: hourLabel(st.peakHour) })} table={{ rows: st.hours.map((v, h) => [hourLabel(h), v]) }}>
         <Columns series={st.hours.map((v, h) => ({ value: v, short: hourLabel(h), label: hourLabel(h) }))} width={chartW} tickEvery={6} tip={tip} />
       </Card>
 
-      <Card title="Day of week" sub={`Most often on ${WEEKDAYS_LONG[st.peakDay]}`} table={{ rows: st.wdays.map((v, d) => [WEEKDAYS_LONG[d], v]) }}>
+      <Card title={t("Day of week")} sub={t("Most often on {day}", { day: WEEKDAYS_LONG[st.peakDay] })} table={{ rows: st.wdays.map((v, d) => [WEEKDAYS_LONG[d], v]) }}>
         <Columns series={st.wdays.map((v, d) => ({ value: v, short: WEEKDAYS[d], label: WEEKDAYS_LONG[d] }))} width={chartW} tip={tip} />
       </Card>
 
-      <Card title="Highlights">
+      <Card title={t("Highlights")}>
         {[
-          ["Longest", st.longest, `~${fmtHours(st.longest.duration_min)}`],
-          ["First", st.first, ""],
-          ["Most recent", st.last, ""],
+          [t("Longest"), st.longest, `~${fmtHours(st.longest.duration_min)}`],
+          [t("First"), st.first, ""],
+          [t("Most recent"), st.last, ""],
         ].map(([label, e, extra]) => (
           <Pressable
             key={label}
             onPress={() => onEvent(e.i)}
-            accessibilityRole="button"
             style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line }}
           >
             <Text style={{ color: colors.muted, fontSize: 12.5, width: 84 }}>{label}</Text>
@@ -280,12 +275,15 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
                 {extra ? ` · ${extra}` : ""}
               </Text>
             </View>
-            <Icon name="right" size={18} color={colors.muted} />
+            <Icon name="next" size={16} color={colors.muted} />
           </Pressable>
         ))}
       </Card>
 
-      <Button title={`See all ${st.count} on the map`} onPress={onShowMap} style={{ marginTop: 6 }} />
+      <Pressable onPress={onShowMap} style={{ backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 13, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, marginTop: 6 }}>
+        <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: 15 }}>{t("See all {n} on the map", { n: st.count.toLocaleString(UI_LOCALE) })}</Text>
+        <Icon name="forward" size={18} color={colors.onAccent} />
+      </Pressable>
     </ScrollView>
   );
 }

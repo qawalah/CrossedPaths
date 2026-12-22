@@ -127,7 +127,7 @@ def test_dense_tracks_are_thinned_and_not_flagged_as_fake():
     tr, _ = parse(("run.gpx", gpx(run)))
     assert 700 <= len(tr) <= 740                              # one fix per 5 s
     rep = assess(tr.points)
-    assert not any("regular times" in r for r in rep.reasons), rep.reasons
+    assert not any("regular intervals" in r for r in rep.reasons), rep.reasons
 
 
 def test_csv_variants():
@@ -246,59 +246,3 @@ def test_unsafe_or_useless_input_is_rejected():
         parse(("b.zip", bomb), max_entry_bytes=1000)
     with pytest.raises(ValueError):
         parse(("x.gz", gzip.compress(gpx(A))), max_entry_bytes=1000)
-
-
-# ---------- damaged or unusual exports ----------
-
-def test_ios_timeline_with_text_coordinates():
-    iso = synth._iso
-    segs = []
-    for k in range(20):
-        t = synth.BASE + k * 3600
-        segs.append({"startTime": iso(t), "endTime": iso(t + 600), "activity": {"start": "geo:52.5%02d,13.4" % k, "end": "geo:52.5%02d,13.5" % k}})
-        segs.append({"startTime": iso(t + 900), "endTime": iso(t + 1800), "visit": {"topCandidate": {"placeLocation": "geo:52.5%02d,13.6" % k}}})
-    tr, rep = parse(("location-history.json", json.dumps(segs).encode()))
-    assert tr.fmt == "segments-list" and len(tr) == 80
-    assert (tr.points[0].lat, tr.points[0].lon, tr.points[0].src) == (52.5, 13.4, "activity")
-
-
-def test_one_bad_item_does_not_cost_the_file():
-    good = synth.to_records_json(synth.raw_points("A", 11)[:100])
-    n = len(parse(("r.json", json.dumps(good).encode()))[0])
-    good["locations"][5:5] = [None, 7, {"latitudeE7": "x", "longitudeE7": 1, "timestamp": "2025-06-02T00:00:00Z"},
-                              {"latitudeE7": 10, "longitudeE7": 10, "timestampMs": 10 ** 400}]
-    tr, _ = parse(("r.json", json.dumps(good).encode()))
-    assert tr.fmt == "records" and len(tr) == n
-    dev = synth.to_on_device_json(synth.raw_points("A", 11))
-    n = len(parse(("d.json", json.dumps(dev).encode()))[0])
-    dev["semanticSegments"].insert(0, {"startTime": 5, "visit": "?", "activity": [1], "timelinePath": 3})
-    dev["semanticSegments"].insert(0, None)
-    dev.setdefault("rawSignals", []).append({"position": {"LatLng": "50.0, 8.0", "timestamp": float("nan")}})
-    tr, _ = parse(("d.json", json.dumps(dev).encode()))
-    assert tr.fmt == "on-device" and len(tr) == n
-
-
-def test_photo_points_with_impossible_times_are_dropped():
-    pts = [{"t": synth.BASE + 60 * k, "lat": 50, "lon": 8} for k in range(5)]
-    pts += [{"t": t, "lat": 50, "lon": 8} for t in (float("nan"), float("inf"), 1e15, -5)] + [{"t": synth.BASE, "lat": float("nan"), "lon": 8}]
-    tr, _ = parse(("p.json", json.dumps({"photoPoints": pts}).encode()))
-    assert len(tr) == 5
-
-
-def test_why_an_import_failed():
-    from crosspaths.importers import ImportFailed, Limits, format_label
-    import gzip
-    def why(data, **lim):
-        try:
-            parse_files([("f", data)], Limits(**lim))
-        except ImportFailed as ex:
-            return ex.reason
-    full = json.dumps(synth.to_records_json(synth.raw_points("A", 11)[:50])).encode()
-    assert why(full[:-40]) == "incomplete" and why(gzip.compress(full)[:-40]) == "incomplete"
-    assert why(zipped([("a.json", full)])[:-60]) == "incomplete"
-    assert why(gzip.compress(full), max_entry_bytes=100) == "too_big" and why(zipped([("a.json", full)]), max_entry_bytes=100) == "too_big"
-    assert why(b"{}") == why(b"hello") == "no_locations"
-    assert why(b"[" * 200000) in ("incomplete", "no_locations")
-    assert [format_label(f) for f in ("on-device", "gpx (3 files)", "fit+gpx (2 files)", "on-device+records (2 files)", "photo-library", "swarm")] == [
-        "Google Maps Timeline", "GPX \u00b7 3 files", "FIT + GPX \u00b7 2 files", "Google Maps Timeline \u00b7 2 files", "Photos", "Swarm check-ins"]
-

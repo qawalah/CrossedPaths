@@ -18,8 +18,6 @@ CREATE TABLE IF NOT EXISTS connections (
     status       TEXT NOT NULL CHECK (status IN ('pending','accepted','declined','blocked')),
     created_at   REAL NOT NULL,
     responded_at REAL,
-    -- the requester's half of a check, sent along with the request; cleared once it's answered
-    ask_upload_id TEXT, ask_radius_m INTEGER, ask_window_s INTEGER, ask_from REAL, ask_to REAL,
     CHECK (requester_id <> addressee_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS connections_pair_uq
@@ -36,7 +34,8 @@ CREATE TABLE IF NOT EXISTS uploads (
     zones         TEXT NOT NULL DEFAULT '[]',     -- home/work exclusion zones (auto-detected, user-editable)
     created_at    REAL NOT NULL,
     purge_after   REAL NOT NULL,
-    purged_at     REAL
+    purged_at     REAL,
+    sources       TEXT                            -- JSON list of what it was built from (NULL on uploads before 0.13.0)
 );
 CREATE INDEX IF NOT EXISTS uploads_user_idx ON uploads (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS uploads_sha_idx  ON uploads (sha256);
@@ -52,8 +51,7 @@ CREATE TABLE IF NOT EXISTS checks (
     finished_at   REAL,
     expires_at    REAL NOT NULL,
     results_expire REAL,
-    error         TEXT,
-    no_overlap    INTEGER NOT NULL DEFAULT 0   -- 1: the two timelines cover different dates
+    error         TEXT
 );
 
 CREATE TABLE IF NOT EXISTS check_participants (
@@ -66,7 +64,6 @@ CREATE TABLE IF NOT EXISTS check_participants (
     track_json   TEXT,                         -- the user's OWN thinned track, for their map only
     PRIMARY KEY (check_id, user_id)
 );
-CREATE INDEX IF NOT EXISTS check_participants_user_idx ON check_participants (user_id);
 
 CREATE TABLE IF NOT EXISTS crossing_events (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +78,9 @@ CREATE TABLE IF NOT EXISTS crossing_events (
     place        TEXT,            -- "Al Murūj, Riyadh"; NULL = not named yet, '' = nothing nearby
     place_ar     TEXT,
     landmark     TEXT,
-    landmark_ar  TEXT
+    landmark_ar  TEXT,
+    seen         INTEGER,         -- how likely they saw each other, 0-3 (crosspaths/likelihood.py); NULL = before 0.19.0
+    how          TEXT             -- what the crossing looked like: spent_time, met_briefly, walked_together...
 );
 CREATE INDEX IF NOT EXISTS crossing_events_check_idx ON crossing_events (check_id, starts_at);
 
@@ -92,6 +91,7 @@ CREATE TABLE IF NOT EXISTS devices (
     push_token TEXT NOT NULL,
     created_at REAL NOT NULL,
     last_seen  REAL NOT NULL,
+    lang       TEXT,                 -- interface language of the app ('ar' or 'en'), for notification text
     UNIQUE (user_id, push_token)
 );
 
@@ -134,3 +134,23 @@ CREATE TABLE IF NOT EXISTS shakes (
     result      TEXT
 );
 CREATE INDEX IF NOT EXISTS shakes_at_idx ON shakes (at);
+
+-- Other ways to sign in (phone number, Google). subject_hash is a keyed hash of the
+-- number / Google account id: the plain value is never stored.
+CREATE TABLE IF NOT EXISTS auth_identities (
+    provider     TEXT NOT NULL,
+    subject_hash TEXT NOT NULL,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   REAL NOT NULL,
+    PRIMARY KEY (provider, subject_hash)
+);
+CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities (user_id);
+
+-- One live sign-in code per phone (hashed), and a log of sends for rate limits.
+CREATE TABLE IF NOT EXISTS otp_codes (
+    phone_hash TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at REAL NOT NULL, tries INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS otp_sends (phone_hash TEXT NOT NULL, ip TEXT, at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS otp_sends_phone ON otp_sends (phone_hash, at);
+CREATE INDEX IF NOT EXISTS otp_sends_ip ON otp_sends (ip, at);
+CREATE INDEX IF NOT EXISTS otp_sends_at ON otp_sends (at);

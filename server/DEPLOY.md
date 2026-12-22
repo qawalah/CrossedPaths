@@ -1,28 +1,28 @@
 # Deploying CrossPaths
 
-CrossPaths runs as one Docker container on any Linux host (a cloud VM, a VPS, or a container
-platform that supports a persistent volume). ARM64 and x86 both work.
+CrossPaths runs as one Docker container on any Linux host: a NAS (Synology Container Manager),
+a cloud VM or a VPS. For Fly.io, see [DEPLOY-FLY.md](DEPLOY-FLY.md). The published image `ghcr.io/qawalah/crosspaths` is `linux/amd64` only;
+on an ARM host, build it yourself (section 3).
 
 ## 0. Sizing
 
 CrossPaths is built for a small machine (2 GB RAM is enough): one container, SQLite (no
-database container), one worker, one check at a time, 900 MB memory cap, 80 MB upload limit.
+database container), one worker, one check at a time, 1.5 GB memory cap, 80 MB upload limit.
+
+Street maps (optional, see section 4) need disk for each country: roughly the size of the
+country's OpenStreetMap download again (e.g. 50 MB-1 GB for most single countries), and 1-4 GB
+of memory for the minutes to an hour it takes to prepare one.
 
 ## 1. Install
 
-1. Install Docker with the Compose plugin on the host.
-2. Copy the `server/` folder to the host, e.g. `/opt/crosspaths`.
-3. Copy `.env.example` to `.env` and set at least `INVITE_CODE`.
-4. From that folder: `docker compose up -d --build`. The first build downloads the Python
-   image and packages (a few minutes).
-5. Put HTTPS in front of it (section 2), then open `https://<your-domain>` and create an
+1. Install Docker with the Compose plugin on the host (on Synology: Container Manager).
+2. Make a folder for it, e.g. `/volume1/docker/crosspaths`, and put two files in it:
+   `docker-compose.yml` from this folder, and `.env` (copy `.env.example` and set at least
+   `INVITE_CODE`). No code is needed on the host.
+3. Start it: Container Manager -> Project -> Create -> that folder, or `docker compose up -d`.
+   The first start downloads the image.
+4. Put HTTPS in front of it (section 2), then open `https://<your-domain>` and create an
    account with your invite code.
-
-**Without building:** DevStore publishes each release as `ghcr.io/qawalah/crosspaths`. In
-`docker-compose.yml`, comment out `build: .`, uncomment the `image:` line and remove the four
-code mounts (`./server`, `./crosspaths`, `./wsgi.py`, `./VERSION`), keeping `./data`. Then you
-only need `docker-compose.yml` and `.env` on the host: start with `docker compose up -d`, and
-update with `docker compose pull && docker compose up -d`.
 
 Data lives in `./data` next to `docker-compose.yml` (SQLite DB, encrypted timelines,
 `keys.json`). It must be on persistent storage and backed up: **losing `keys.json` signs
@@ -41,9 +41,8 @@ and geolocation, and the data is location-related. The container listens on plai
 - a tunnel (e.g. Cloudflare Tunnel) if the host has no public IP.
 
 With a reverse proxy on the same host, publish the port on localhost only
-(`BIND=127.0.0.1` in `.env`) so plain HTTP isn't reachable from outside.
-Set `PUBLIC_URL` to your HTTPS address so invite links always use it (without it, the proxy must
-send `X-Forwarded-Proto: https`). Set `INVITE_CODE`, and `ALLOW_REGISTRATION=false` once everyone has joined.
+(`"127.0.0.1:8787:8787"` in `docker-compose.yml`) so plain HTTP isn't reachable from outside.
+Set `INVITE_CODE`, and `ALLOW_REGISTRATION=false` once everyone has joined.
 
 ### The Android/iOS app: a backup address, switching automatically
 
@@ -60,34 +59,42 @@ else.
 
 ## 3. Updating
 
-Check what version is running: open `https://<your-domain>/api/config` — it shows a `version`
-field. Compare that against `CHANGELOG.md` to see what's new.
+Updates install themselves. Bumping the version in `server/devstore.json` (and
+`server/VERSION`) and pushing to `main` makes `.github/workflows/release.yml` build the image,
+check it turns healthy, and push `ghcr.io/qawalah/crosspaths:<version>` and `:latest`.
+Watchtower on the host sees the new `:latest`, pulls it and recreates the container. `data/`
+is a volume, so accounts and keys survive. A push without a version bump publishes nothing.
 
-**Most updates (Python code, the web app, anything except `requirements.txt`):**
-1. Replace the changed files in the deploy folder (copy individual files, or extract a fresh
-   copy over the top; this overwrites code but leaves `.env` and `data/` untouched).
-2. `docker compose restart` (no rebuild needed). The container mounts `server/`,
-   `crosspaths/`, `wsgi.py` and `VERSION` read-only from the folder, so a restart alone picks
-   up the new files.
-3. Reload `/api/config` and confirm the version number changed.
+The container opts in with the label `com.centurylinklabs.watchtower.enable=true`. Watchtower
+itself is set up once per host: see `docs/nas-setup.md` in DevStore (qawalah/devstore). The
+image is public, so no `docker login` is needed for it.
 
-**Only rebuild when `requirements.txt` or the `Dockerfile` changes:**
-```
-docker compose build --no-cache
-docker compose up -d
-```
+Check what's running: open `https://<your-domain>/api/config` and read `version`; compare it
+with `CHANGELOG.md`. To update by hand: `docker compose pull && docker compose up -d`.
+
+**Roll back:** in `docker-compose.yml` change `:latest` to the previous version (e.g.
+`:0.11.1`), then `docker compose up -d`. Watchtower doesn't move a pinned version.
+
+**ARM host or local build:** replace the `image:` and `pull_policy:` lines with `build: .`,
+copy the whole `server/` folder to the host, and run `docker compose up -d --build` after each
+update. Watchtower can't update a locally built image.
 
 Never delete or overwrite `data/`.
 
 ## 4. Settings you'll likely touch (`.env`)
 
 - `INVITE_CODE`, `ALLOW_REGISTRATION=false` once everyone has joined
-- `PUBLIC_URL`: the HTTPS address people open, used in invite links; `BIND=127.0.0.1` behind a
-  reverse proxy on the same host
-- `LIMIT_*`, `CHECK_INVITE_DAYS`: daily limits per person, and how long an unanswered check stays open
 - `MAP_STYLE_URL` if you'd rather use MapTiler / Stadia (key in the URL)
 - `MAX_UPLOAD_MB`: the whole JSON is parsed in RAM (~5-10x file size). Raise it only with more
   RAM (and raise `mem_limit` in `docker-compose.yml` to match).
+
+- `ADMIN_HANDLES=yourname` to see **server stats** (users, checks, uploads, disk; counts only)
+  and to manage **street maps**: then *Settings → Server (admin) → Street
+  maps* on the web lets you add countries. Journeys there are drawn along roads instead of
+  straight lines. Pick single countries (or US states etc.), not whole continents; downloads over
+  `ROADS_MAX_DOWNLOAD_MB` are refused. Maps live in `data/roads/` and survive updates. If one
+  fails with "ran out of memory", raise `mem_limit` in `docker-compose.yml`. `STREET_SNAP=false`
+  turns the feature off.
 
 After editing `.env`: `docker compose up -d` (recreates the container with the new values).
 

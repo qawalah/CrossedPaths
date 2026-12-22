@@ -21,7 +21,7 @@ crosspaths/            python package
 server/                Flask API, SQLite schema, encrypted storage, background runner, web app (static/)
 wsgi.py, Dockerfile, docker-compose.yml, .env.example, DEPLOY.md
 sql/schema.sql         Postgres + PostGIS schema for the scaled-up version (not used by the PoC server)
-tests/                 synthetic two-person week; engine + API + secure-prototype tests
+tests/                 synthetic two-person week; engine + API + secure-prototype tests (23 total)
 samples/               generated demo files
 ```
 
@@ -75,7 +75,7 @@ Defaults: 100 m, 15 min, all adjustable per check. Measured: 52 weeks of synthet
 
 ```bash
 DATA_DIR=./data python3 -m flask --app wsgi run --port 8787      # dev
-docker compose up -d --build                                    # production (see DEPLOY.md)
+docker compose up -d                                            # production: pulls the ghcr.io image (see DEPLOY.md)
 ```
 
 ## API surface (implemented in server/app.py)

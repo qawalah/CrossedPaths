@@ -1,11 +1,12 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import React, { useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
+import { Text } from "./AppText";
+import { t } from "../i18n";
 import { colors, UI_LOCALE } from "../theme";
-import { IconButton, TextButton } from "./ui";
 
 function fmt(d) {
-  return d ? d.toLocaleDateString(UI_LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "Any";
+  return d ? d.toLocaleDateString(UI_LOCALE, { day: "numeric", month: "short", year: "numeric" }) : t("Any");
 }
 
 // The picker returns the chosen day at the current clock time; a range means whole days.
@@ -47,8 +48,8 @@ export default function DateRangePicker({ from, to, onChangeFrom, onChangeTo }) 
   return (
     <View>
       <View style={{ flexDirection: "row", gap: 10 }}>
-        <Field label="From" value={fmt(from)} onPress={() => open("from")} onClear={from ? () => onChangeFrom(null) : null} />
-        <Field label="To" value={fmt(to)} onPress={() => open("to")} onClear={to ? () => onChangeTo(null) : null} />
+        <Field label={t("From")} value={fmt(from)} onPress={() => open("from")} onClear={from ? () => onChangeFrom(null) : null} />
+        <Field label={t("To")} value={fmt(to)} onPress={() => open("to")} onClear={to ? () => onChangeTo(null) : null} />
       </View>
       {Platform.OS === "ios" && iosField ? (
         <View>
@@ -56,14 +57,16 @@ export default function DateRangePicker({ from, to, onChangeFrom, onChangeTo }) 
             value={iosValue}
             mode="date"
             display="inline"
-            themeVariant={colors.isDark ? "dark" : "light"}
+            themeVariant="dark"
             onChange={(event, date) => {
               if (!date) return;
               setIosValue(date);
               commit(iosField, date);
             }}
           />
-          <TextButton title="Done" onPress={() => setIosField(null)} style={{ alignSelf: "flex-end" }} />
+          <Pressable onPress={() => setIosField(null)} style={{ alignSelf: "flex-end", padding: 8 }}>
+            <Text style={{ color: colors.accent, fontWeight: "700" }}>{t("Done")}</Text>
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -72,14 +75,26 @@ export default function DateRangePicker({ from, to, onChangeFrom, onChangeTo }) 
 
 function Field({ label, value, onPress, onClear }) {
   return (
-    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, borderRadius: 12 }}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, minHeight: 52, justifyContent: "center", paddingHorizontal: 12 }}>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>{label}</Text>
-        <Text style={{ color: colors.text, marginTop: 1 }} numberOfLines={1}>
-          {value}
-        </Text>
-      </Pressable>
-      {onClear ? <IconButton icon="close" size={17} color={colors.muted} label={`Clear the ${label.toLowerCase()} date`} onPress={onClear} style={{ width: 40 }} /> : null}
-    </View>
+    <Pressable
+      onPress={onPress}
+      style={{
+        flex: 1,
+        backgroundColor: colors.panel2,
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderRadius: 12,
+        padding: 11,
+      }}
+    >
+      <Text style={{ color: colors.muted, fontSize: 11.5 }}>{label}</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text style={{ color: colors.text, marginTop: 2 }}>{value}</Text>
+        {onClear ? (
+          <Text onPress={onClear} style={{ color: colors.accent2, fontSize: 12 }}>
+            {t("clear")}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }

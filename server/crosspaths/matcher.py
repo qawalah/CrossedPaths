@@ -43,6 +43,8 @@ class Samples:
     lat: np.ndarray
     lon: np.ndarray
     speed: np.ndarray
+    gap: np.ndarray | None = None   # seconds between the two real fixes this sample was interpolated from
+                                    # (0 while standing still, where in-between positions are no guess)
 
     def __len__(self):
         return len(self.t)
@@ -61,6 +63,7 @@ class Crossing:
     spread_m: float
     mean_speed_ms: float
     kind: str              # same_place | passing | shared_route
+    filled_s: float = 0.0  # typical gap (s) the matched positions were filled in across; 0 = real fixes
 
     @property
     def duration_s(self) -> float:
@@ -69,7 +72,7 @@ class Crossing:
 
 def _empty() -> Samples:
     z = np.array([], dtype=float)
-    return Samples(z, z, z, z)
+    return Samples(z, z, z, z, z)
 
 
 def resample(points, p: Params) -> Samples:
@@ -101,56 +104,14 @@ def resample(points, p: Params) -> Samples:
     s_lat = lat[idx] + f * (lat[idx + 1] - lat[idx])
     s_lon = ((lon[idx] + f * dlon + 180) % 360) - 180
     s_sp = d[idx] / safe_dt[idx]
+    s_gap = np.where(still[idx], 0.0, dt[idx])
 
     keep = np.ones(total, bool)
     if p.t_from is not None:
         keep &= s_t >= p.t_from
     if p.t_to is not None:
         keep &= s_t <= p.t_to
-    return Samples(s_t[keep], s_lat[keep], s_lon[keep], s_sp[keep])
-
-
-MAX_PAIRS = 400_000          # candidate pairs held in memory at once
-COUNT_STEP = 20_000
-
-
-def _slices(XA, tree, p: Params):
-    """Ranges of A's samples with at most ~MAX_PAIRS candidates each. Two people who spend days
-    together have hundreds of candidates per sample, so all pairs at once can take gigabytes."""
-    lo = pairs = 0
-    for c in range(0, len(XA), COUNT_STEP):
-        counts = tree.query_ball_point(XA[c:c + COUNT_STEP], r=p.radius_m, p=np.inf, return_length=True)
-        for i in np.flatnonzero(counts):
-            n = int(counts[i])
-            if pairs and pairs + n > MAX_PAIRS:
-                yield lo, c + int(i)
-                lo, pairs = c + int(i), 0
-            pairs += n
-    if pairs:
-        yield lo, len(XA)
-
-
-def _closest(A: Samples, B: Samples, XA, tree, lo: int, hi: int, p: Params):
-    """For A's samples lo..hi: (index in A, index in B, distance) of the closest valid partner."""
-    # Chebyshev (p=inf) box in (x,y,z,t): a cheap superset of "within radius AND within window".
-    lists = tree.query_ball_point(XA[lo:hi], r=p.radius_m, p=np.inf, return_sorted=True)
-    lens = np.fromiter((len(l) for l in lists), dtype=np.int64, count=len(lists))
-    ia = np.repeat(np.arange(lo, hi), lens)
-    ib = np.fromiter(itertools.chain.from_iterable(lists), dtype=np.int64, count=int(lens.sum()))
-
-    dist = haversine_m(A.lat[ia], A.lon[ia], B.lat[ib], B.lon[ib])
-    # Time tolerance depends on behaviour: if at least one person is stationary (café, park,
-    # bus stop) allow the full window; if both are moving only near-simultaneous passes count.
-    one_still = np.minimum(A.speed[ia], B.speed[ib]) < p.still_speed_ms
-    tol = np.where(one_still, p.window_s, min(p.moving_window_s, p.window_s))
-    ok = (dist <= p.radius_m) & (np.abs(A.t[ia] - B.t[ib]) <= tol)
-    ia, ib, dist = ia[ok], ib[ok], dist[ok]
-
-    order = np.lexsort((dist, ia))           # best (closest) partner for each of my samples
-    ia, ib, dist = ia[order], ib[order], dist[order]
-    first = np.ones(len(ia), bool)
-    first[1:] = ia[1:] != ia[:-1]
-    return ia[first], ib[first], dist[first]
+    return Samples(s_t[keep], s_lat[keep], s_lon[keep], s_sp[keep], s_gap[keep])
 
 
 def find_crossings(a_points, b_points, p: Params = Params()) -> list[Crossing]:
@@ -163,13 +124,28 @@ def find_crossings(a_points, b_points, p: Params = Params()) -> list[Crossing]:
     XA = np.column_stack([to_xyz(A.lat, A.lon), (A.t - t0) * kt])
     XB = np.column_stack([to_xyz(B.lat, B.lon), (B.t - t0) * kt])
 
-    tree = cKDTree(XB)
-    parts = [_closest(A, B, XA, tree, lo, hi, p) for lo, hi in _slices(XA, tree, p)]
-    if not parts:
+    # Chebyshev (p=inf) box in (x,y,z,t): a cheap superset of "within radius AND within window".
+    lists = cKDTree(XA).query_ball_tree(cKDTree(XB), r=p.radius_m, p=np.inf)
+    lens = np.fromiter((len(l) for l in lists), dtype=np.int64, count=len(lists))
+    if lens.sum() == 0:
         return []
-    ia, ib, dist = (np.concatenate(c) for c in zip(*parts))
+    ia = np.repeat(np.arange(len(lists)), lens)
+    ib = np.fromiter(itertools.chain.from_iterable(lists), dtype=np.int64, count=int(lens.sum()))
+
+    dist = haversine_m(A.lat[ia], A.lon[ia], B.lat[ib], B.lon[ib])
+    # Time tolerance depends on behaviour: if at least one person is stationary (café, park,
+    # bus stop) allow the full window; if both are moving only near-simultaneous passes count.
+    one_still = np.minimum(A.speed[ia], B.speed[ib]) < p.still_speed_ms
+    tol = np.where(one_still, p.window_s, min(p.moving_window_s, p.window_s))
+    ok = (dist <= p.radius_m) & (np.abs(A.t[ia] - B.t[ib]) <= tol)
+    ia, ib, dist = ia[ok], ib[ok], dist[ok]
     if len(ia) == 0:
         return []
+
+    order = np.lexsort((dist, ia))           # best (closest) partner for each of my samples
+    ia, ib, dist = ia[order], ib[order], dist[order]
+    first = np.r_[True, ia[1:] != ia[:-1]]
+    ia, ib, dist = ia[first], ib[first], dist[first]
 
     ta = A.t[ia]
     merge_dist = p.merge_dist_m if p.merge_dist_m is not None else 3 * p.radius_m
@@ -218,5 +194,6 @@ def find_crossings(a_points, b_points, p: Params = Params()) -> list[Crossing]:
             min_dist_m=float(dd.min()),
             time_offset_s=float(np.median(B.t[b_i] - A.t[a_i])),
             spread_m=spread, mean_speed_ms=speed, kind=kind,
+            filled_s=float(np.median(np.maximum(A.gap[a_i], B.gap[b_i]))),
         ))
     return events

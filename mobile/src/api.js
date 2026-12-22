@@ -1,17 +1,14 @@
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 import { AppState } from "react-native";
+import { LANG, serverMsg, t } from "./i18n";
 
 // ---------- which address to use: the main address, or the backup when it can't be reached ----------
 // You can give the app two addresses of the same server: a main address and a backup one.
 // With "switch automatically" on, the app uses the main address when it answers and the
 // backup otherwise - checked at start-up, whenever the
 // app comes back to the foreground, and whenever a request can't reach the server.
-const BUILT_IN = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.apiUrl) || "";
-// app.json ships with an example.com placeholder: that means "not set yet", so the app asks for the
-// address before showing a sign-in form that could never work.
-const isPlaceholder = (u) => /^https?:\/\/([^/]*\.)?example\.(com|org|net)\b/i.test(u || "");
-let HOME_URL = isPlaceholder(BUILT_IN) ? "" : BUILT_IN;
+let HOME_URL = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.apiUrl) || "https://crossedpaths.fly.dev";
 let ALT_URL = "";
 let AUTO = true;
 let ACTIVE = HOME_URL;
@@ -24,28 +21,6 @@ const ACTIVE_KEY = "crosspaths_active_url";
 const INSTANCE_KEY = "crosspaths_instance";
 
 const clean = (u) => (u || "").trim().replace(/\/+$/, "");
-/** Add the scheme people leave out: https, or http for an address on the home network. */
-export function withScheme(u) {
-  const s = clean(u);
-  if (!s || /^https?:\/\//i.test(s)) return s;
-  const local = /^(localhost|10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^/:]+\.local\b)/i.test(s);
-  return (local ? "http://" : "https://") + s;
-}
-/** The server an invite belongs to: https://host/pair/CODE, or crosspaths://pair/CODE?server=https%3A%2F%2Fhost */
-export function serverFrom(text) {
-  const s = String(text || "").trim();
-  const web = s.match(/(https?:\/\/[^\s/]+)\/pair\/[A-Za-z0-9]{6,16}/i);
-  if (web) return web[1];
-  const q = s.match(/[?&]server=([^&\s#]+)/);
-  if (!q) return null;
-  try {
-    const u = decodeURIComponent(q[1]).match(/^https?:\/\/[^\s/]+/i);
-    return u ? u[0] : null;
-  } catch (e) {
-    return null;
-  }
-}
-export const hostOf = (u) => (u || "").replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 const listeners = new Set();
 /** Subscribe to address changes (e.g. switching to the backup address). Returns an unsubscribe function. */
 export function onServerChange(fn) {
@@ -71,7 +46,7 @@ function setActive(url) {
 export async function loadStoredApiUrl() {
   try {
     const [home, alt, auto, active, inst] = await Promise.all([URL_KEY, ALT_KEY, AUTO_KEY, ACTIVE_KEY, INSTANCE_KEY].map((k) => SecureStore.getItemAsync(k)));
-    if (home && !isPlaceholder(home)) HOME_URL = home;
+    if (home) HOME_URL = home;
     ALT_URL = alt || "";
     AUTO = auto !== "0";
     INSTANCE = inst || null;
@@ -104,10 +79,18 @@ export async function setServerAddresses({ home, alt, auto }) {
   listeners.forEach((fn) => fn(getServerState()));
   return resolveServer({ force: true });
 }
+// Kept for older callers: just the main address.
+export async function setApiUrl(url) {
+  return setServerAddresses({ home: url, alt: ALT_URL, auto: AUTO });
+}
+export function getApiUrl() {
+  return ACTIVE;
+}
+
 const PROBE_MS = 2500;
 /** GET /api/config at one address. Resolves to {cfg, ms} or {error}. Never throws. */
 export async function probeServer(base, ms = PROBE_MS) {
-  if (!base) return { error: "not set" };
+  if (!base) return { error: t("not set") };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   const t0 = Date.now();
@@ -115,10 +98,10 @@ export async function probeServer(base, ms = PROBE_MS) {
     const res = await fetch(clean(base) + "/api/config", { signal: ctrl.signal, headers: { Accept: "application/json" } });
     if (!res.ok) return { error: `answered ${res.status}` };
     const cfg = await res.json();
-    if (!cfg || typeof cfg !== "object" || !("version" in cfg)) return { error: "that isn't a CrossPaths server" };
+    if (!cfg || typeof cfg !== "object" || !("version" in cfg)) return { error: t("that isn't a CrossPaths server") };
     return { cfg, ms: Date.now() - t0 };
   } catch (e) {
-    return { error: ctrl.signal.aborted ? "no answer" : "can't connect" };
+    return { error: ctrl.signal.aborted ? t("no answer") : t("can't connect") };
   } finally {
     clearTimeout(timer);
   }
@@ -216,14 +199,15 @@ const TIMEOUT_MS = 12000;
 const UPLOAD_TIMEOUT_MS = 180000;
 
 async function request(path, opts = {}, retried = false) {
-  const { method = "GET", body, form, auth = true, signal } = opts;
+  // keepSession: a 401 here means "wrong code / bad Google token", not "signed out".
+  const { method = "GET", body, form, auth = true, raw = false, keepSession = false, timeoutMs } = opts;
   if (resolving) await resolving.catch(() => {}); // an address check is running: use its answer
   const base = ACTIVE;
-  if (!base) throw new ApiError("Enter your CrossPaths server's address first.", 0);
+  if (!base) throw new ApiError(t("Server address not set. Open Settings and enter your CrossPaths server URL."), 0);
   const headers = {};
   if (auth) {
-    const t = await getToken();
-    if (t) headers.Authorization = "Bearer " + t;
+    const tok = await getToken();
+    if (tok) headers.Authorization = "Bearer " + tok;
   }
   let payload;
   if (form) {
@@ -234,15 +218,12 @@ async function request(path, opts = {}, retried = false) {
   }
   let res;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), form ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
-  const cancel = () => ctrl.abort(); // the user stopped it
-  if (signal) signal.addEventListener("abort", cancel);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || (form ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS));
   try {
     res = await fetch(base + path, { method, headers, body: payload, signal: ctrl.signal });
   } catch (e) {
     const timedOut = ctrl.signal.aborted;
     clearTimeout(timer);
-    if (signal && signal.aborted) throw new ApiError("Stopped", -1);
     // Unreachable: maybe the address we're on has gone down. Check the other address,
     // and try again there - except a change that may already have reached the server before it
     // timed out, which must not be sent twice.
@@ -253,28 +234,31 @@ async function request(path, opts = {}, retried = false) {
     const two = AUTO && ALT_URL;
     throw new ApiError(
       two
-        ? "Couldn't reach your server at either address. Check your connection."
+        ? t("Couldn't reach your server at either address. Check your connection.")
         : timedOut
-        ? "The server didn't answer in time. Check the address and your connection."
-        : "Couldn't reach the server. Check the address and your connection.",
+        ? t("The server didn't answer in time. Check the address and your connection.")
+        : t("Couldn't reach the server. Check the address and your connection."),
       0
     );
   } finally {
     clearTimeout(timer);
-    if (signal) signal.removeEventListener("abort", cancel);
   }
+  if (raw === "withHeaders" && res.ok) return { text: await res.text(), headers: res.headers }; // export + its notes
+  if (raw && res.ok) return res.text(); // a file download (timeline export)
   let json = null;
   try {
     json = await res.json();
   } catch (e) {
     /* no/invalid body */
   }
-  if (res.status === 401 && auth) {
+  if (res.status === 401 && auth && !keepSession) {
     if (onUnauthorized) onUnauthorized();
-    throw new ApiError("Your session has expired. Please sign in again.", 401);
+    throw new ApiError(t("Your session has expired. Please sign in again."), 401);
   }
   if (!res.ok) {
-    throw new ApiError((json && json.error) || (res.status >= 500 ? "The server had a problem. Please try again in a moment." : "That didn't work. Please try again."), res.status);
+    const e = new ApiError(json && json.error ? serverMsg(json.error) : t("Request failed ({status})", { status: res.status }), res.status);
+    e.reason = json && json.reason;
+    throw e;
   }
   return json;
 }
@@ -284,34 +268,59 @@ export const Api = {
   config: () => request("/api/config", { auth: false }),
   register: (handle, password, invite) => request("/api/register", { method: "POST", body: { handle, password, invite }, auth: false }),
   login: (handle, password) => request("/api/login", { method: "POST", body: { handle, password }, auth: false }),
+  // Phone (code by WhatsApp) and Google. Both answer {token, user} for a known account, or
+  // {needs_signup, signup_token} to finish with authComplete; signed in, they link instead.
+  phoneStart: (phone, lang) => request("/api/auth/phone/start", { method: "POST", body: { phone, lang }, auth: false }),
+  phoneVerify: (phone, code) => request("/api/auth/phone/verify", { method: "POST", body: { phone, code }, auth: false }),
+  googleSignIn: (idToken) => request("/api/auth/google", { method: "POST", body: { id_token: idToken }, auth: false }),
+  authComplete: (signupToken, handle, displayName, invite) =>
+    request("/api/auth/complete", { method: "POST", body: { signup_token: signupToken, handle, display_name: displayName, invite }, auth: false }),
+  linkPhone: (phone, code) => request("/api/auth/phone/verify", { method: "POST", body: { phone, code }, keepSession: true }),
+  linkGoogle: (idToken) => request("/api/auth/google", { method: "POST", body: { id_token: idToken }, keepSession: true }),
   me: () => request("/api/me"),
   updateSettings: (patch) => request("/api/me/settings", { method: "PUT", body: patch }),
 
-  // Everything the tabs show in one request; {unchanged: true} when `rev` still matches. Servers
-  // before 0.13 don't have it (404): see useAppData.
-  sync: (rev) => request("/api/sync" + (rev ? `?rev=${encodeURIComponent(rev)}` : "")),
   uploads: () => request("/api/uploads"),
-  upload: (fileUri, fileName, signal) => {
+  upload: (fileUri, fileName) => {
     const form = new FormData();
     form.append("file", { uri: fileUri, name: fileName || "timeline.json", type: "application/json" });
-    return request("/api/uploads", { method: "POST", form, signal });
+    return request("/api/uploads", { method: "POST", form });
   },
-  // Several files in one upload (GPX, FIT, zips…): the server combines them into one timeline.
-  uploadFiles: (files, signal) => {
+  // One timeline from several sources: files (GPX, FIT, zips, a photo-scan JSON…) and/or your other
+  // timelines (mergeIds). With targetId the sources are added to that timeline instead of a new one.
+  saveTimeline: ({ targetId, files = [], mergeIds = [], removeMerged = false }) => {
     const form = new FormData();
     files.forEach((f) => form.append("file", { uri: f.uri, name: f.name || "location-file", type: f.type || "application/octet-stream" }));
-    return request("/api/uploads", { method: "POST", form, signal });
+    mergeIds.forEach((id) => form.append("merge_ids", id));
+    if (removeMerged) form.append("remove_merged", "1");
+    return request(targetId ? `/api/uploads/${targetId}/sources` : "/api/uploads", { method: "POST", form });
+  },
+  exportUpload: (id, format) => request(`/api/uploads/${id}/export?format=${format}`, { raw: true }),
+  // Experimental: estimated = "embed" | "only"; rules = { max_gap_min, max_km, min_kmh } for which gaps get a car route.
+  // Routing every gap can take a while on the server, hence the longer wait.
+  exportWithEstimates: (id, format, estimated, rules = {}) => {
+    const q = Object.entries({ format, estimated, gap_max_min: rules.max_gap_min, gap_max_km: rules.max_km, gap_min_kmh: rules.min_kmh })
+      .filter(([, v]) => v != null && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join("&");
+    return request(`/api/uploads/${id}/export?${q}`, { raw: "withHeaders", timeoutMs: 90000 });
   },
   deleteUpload: (id) => request(`/api/uploads/${id}`, { method: "DELETE" }),
   putZones: (id, zones) => request(`/api/uploads/${id}/zones`, { method: "PUT", body: { zones } }),
   uploadSummary: (id, tz = 0) => request(`/api/uploads/${id}/summary?tz=${tz}`),
-  uploadDay: (id, date, tz = 0) => request(`/api/uploads/${id}/day?date=${date}&tz=${tz}`),
+  // estimated: also return the car routes an export would estimate for the day's gaps (experimental preview)
+  // straight: the recorded points as straight lines, not drawn along streets
+  uploadDay: (id, date, tz = 0, estimated = false, straight = false) =>
+    request(`/api/uploads/${id}/day?date=${date}&tz=${tz}${estimated ? "&estimated=1" : ""}${straight ? "&snap=0" : ""}`, {
+      timeoutMs: estimated ? 30000 : undefined,
+    }),
+  // every crossing from your finished checks, with who it was with (the "where we cross paths" map)
+  crossings: () => request("/api/crossings"),
   uploadVisits: (id, lat, lon, radiusM) => request(`/api/uploads/${id}/visits?lat=${lat}&lon=${lon}&radius_m=${radiusM}`),
 
   connections: () => request("/api/connections"),
-  // With an upload_id this also proposes a check, which runs as soon as they agree.
-  requestConnection: (handle, check) => request("/api/connections", { method: "POST", body: { handle, ...check } }),
-  respondConnection: (id, action, check) => request(`/api/connections/${id}/respond`, { method: "POST", body: { action, ...check } }),
+  requestConnection: (handle) => request("/api/connections", { method: "POST", body: { handle } }),
+  respondConnection: (id, action) => request(`/api/connections/${id}/respond`, { method: "POST", body: { action } }),
   removeConnection: (id) => request(`/api/connections/${id}`, { method: "DELETE" }),
 
   checks: () => request("/api/checks"),
@@ -321,6 +330,18 @@ export const Api = {
   getCheck: (id) => request(`/api/checks/${id}`),
   myTrack: (id) => request(`/api/checks/${id}/my-track`),
   deleteCheck: (id) => request(`/api/checks/${id}`, { method: "DELETE" }),
+  // Server admins only (ADMIN_HANDLES on the server): street maps for drawing journeys along roads.
+  adminRoads: () => request("/api/admin/roads"),
+  adminRoadsCatalog: () => request("/api/admin/roads/catalog", { timeoutMs: 45000 }),
+  adminAddRoads: (region) => request("/api/admin/roads", { method: "POST", body: { region }, timeoutMs: 45000 }),
+  adminDeleteRoads: (id) => request(`/api/admin/roads/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  adminRoadsSettings: () => request("/api/admin/roads/settings"),
+  adminSaveRoadsSettings: (patch) => request("/api/admin/roads/settings", { method: "PUT", body: patch }),
+  // Upload a map in pieces: start, send each piece (base64 in JSON), then finish (or cancel).
+  adminUploadStart: (name, kind, size) => request("/api/admin/roads/uploads", { method: "POST", body: { name, kind, size } }),
+  adminUploadPiece: (up, offset, data) => request(`/api/admin/roads/uploads/${up}`, { method: "PUT", body: { offset, data }, timeoutMs: 120000 }),
+  adminUploadFinish: (up) => request(`/api/admin/roads/uploads/${up}/finish`, { method: "POST", timeoutMs: 60000 }),
+  adminUploadCancel: (up) => request(`/api/admin/roads/uploads/${up}`, { method: "DELETE" }),
 
   // Meeting in person: QR code / invite link / shake. Each connects you and, when you both
   // have a timeline, starts the check straight away.
@@ -330,5 +351,7 @@ export const Api = {
   shake: (lat, lon, acc, uploadId) => request("/api/pair/shake", { method: "POST", body: { lat, lon, acc, upload_id: uploadId || null } }),
   shakeStatus: (id) => request(`/api/pair/shake/${id}`),
 
-  registerDevice: (platform, pushToken) => request("/api/devices", { method: "POST", body: { platform, push_token: pushToken } }),
+  // lang: the interface language, so the server writes notifications in it (older servers ignore it)
+  registerDevice: (platform, pushToken) => request("/api/devices", { method: "POST", body: { platform, push_token: pushToken, lang: LANG } }),
+  unregisterDevice: (pushToken) => request("/api/devices", { method: "DELETE", body: { push_token: pushToken } }),
 };

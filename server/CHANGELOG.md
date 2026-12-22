@@ -7,51 +7,261 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.28.1 (Android 1.20.2)
+- The **Account** tab is now called **Settings** (with a gear icon) on the web and in the app, and
+  text that pointed to "the Account tab" now says "the Settings tab".
+
+## 0.28.0 (Android 1.20.1)
+- **"Where you cross paths" on the web**, as in the app: a card on the Checks tab opens every
+  crossing from your finished checks on one heat map, with person chips ("Everyone" or one person)
+  and a ranked "Where you cross most" list. Uses `/api/crossings`, so nothing new is revealed.
+- **Streets / Car routes toggles on the web's My map**, as in the app: switch between road-following
+  and straight lines, and show the experimental estimated car routes (dashed), with the same notes
+  under the map about what's shown.
+- **Better contrast for the light Teal accent** on both clients (`#0d9488` → `#0f766e`): white button
+  text and the active tab now pass WCAG AA (about 5.5:1, was 3.7:1).
+
+## 0.27.0
+- **Web client matches the Android app's screens.** Import: "Add a new timeline" / "Your
+  timeline" sections, and each timeline card is laid out like the app's (sources, Add a file / Scan
+  photos, **View on map**, Export, Anomalies explained with what to do, Home & work areas, Delete
+  timeline). Checks: one "Run a check" button and the person is picked in the sheet ("Check with"),
+  plus "Run another check" while one is waiting. People and Account use the app's wording and
+  layout (Account split into Language, Appearance, Date bar and Timeline storage cards, with
+  Server version and results retention). My map's search card is "Have I been here?".
+- **Confirmations like the app's** before signing out, blocking someone, removing a connection,
+  deleting a timeline or check, and including a hidden home/work area.
+- **Accessibility:** sheets are proper dialogs (Esc closes them, focus stays inside and returns
+  afterwards), the file and photo pickers can be reached with the keyboard, crossing-list rows open
+  with Enter, toasts are announced and only one shows at a time, placeholder text has enough contrast.
+- **Arabic fixes on the results page:** the Summary / Map tab indicator sits under the selected tab,
+  "See all … on the map", "Filter" and "… min" are translated, arrows point the right way and
+  coordinates read in the right order.
+- Buttons and status pills use the app's flat accent and tinted styles.
+
+## 0.26.0
+- **Arabic wording reworked** on the web client: plain, everyday Arabic (light Hijazi) instead of
+  formal Modern Standard Arabic, by meaning rather than word for word. Messages the server returns
+  are translated by the browser as before, so the API is unchanged.
+- **Push notifications in the app's language.** The app tells the server its interface language when
+  it registers for push (`lang` on `POST /api/devices`, stored in `devices.lang`, added to existing
+  databases on start-up) and the server writes the notification in it. Devices that don't send one,
+  and older apps, keep getting English.
+
+## 0.25.0
+- **Server stats for admins.** On the web, usernames in `ADMIN_HANDLES` get *Account → Server
+  (admin) → Server stats*: users (total, new, active today / 7 / 30 days, sign-in methods), checks
+  run and crossings found, timelines uploaded and still stored, results opened, exports,
+  connections and in-person pairings, street maps downloaded, place-name data, database and disk
+  size, failed sign-ins, users at a daily limit, recent failed checks and a 14-day activity table.
+  Counts only: nobody's places, paths or connections. Nobody else sees it, and
+  `GET /api/admin/stats` answers 403 for them.
+- Sign-ins and opened results are now written to the audit log (they feed the activity numbers).
+
+## 0.24.0 (Android 1.19.0)
+- **Light mode by default.** Both clients start in light mode, whatever the phone or browser is set
+  to. A sun/moon button at the top switches to dark and back (web: in the header, also on the
+  sign-in page; Android: top corner of every tab and the sign-in screen). The System / Dark / Light
+  choice is gone from Settings and Account; an old "System" choice now means light.
+- Web: the first-start tutorial (the five animated cards) now opens before sign-in for first-time
+  visitors, as on Android, instead of only after the first sign-in.
+- **Sign-in screen, both clients:** the app logo and a bigger "Did our paths ever cross?" at the
+  top, the sign-in form in the middle of the screen, links at the bottom. The intro and privacy
+  paragraphs are gone (web: under the button; Android: under the title and at the bottom).
+- Web My map: the date bar now sits under the map in its own card, as on Android.
+- Web: the raised Checks button shows the app icon (as on Android) instead of the old check mark.
+- Checks pulses only when someone new has been added that you've never checked with (both clients).
+  It no longer pulses for a friend's check request (that keeps its number badge) or for people
+  you've already checked with.
+
+## 0.23.1 (Android 1.18.1)
+- My Map: the *Car routes* result now stays under the map while the switch is on (how many were
+  added, or why none were: no street maps, server too old, or no gap within the gap rules, which it
+  lists). The 4-second note is gone.
+- My Map: a *Streets* switch shows your recorded points as straight lines instead of drawn along
+  streets (`/api/uploads/<id>/day?snap=0`). Nothing is stored either way: street drawing and car
+  routes are worked out when a day is shown. The day response also says `snapped` and, with
+  `estimated=1`, the `gap_rules` used.
+
+## 0.23.0 (Android 1.18.0)
+- **Where you cross paths.** `GET /api/crossings` lists every crossing from your finished checks
+  with who it was with, using only what each check's results already show both people (blurred
+  place, rounded time, the shared grade). Android: Checks → *Where you cross paths* shows them on a
+  heatmap, for everyone or one person, with the places you cross most.
+- **Preview estimated car routes on the map.** `GET /api/uploads/<id>/day?estimated=1` also returns
+  the car routes an export would estimate for that day's gaps (admin's default gap rules), cached
+  like the day itself. Android: a *Car routes* switch on My Map draws them dashed; the first time a
+  day is shown it says how many were added (or why none were), then stays quiet.
+
+## 0.22.0 (Android 1.17.0)
+- **Upload street maps.** Admins can send a map from their own device in pieces (8 MB each, a
+  dropped piece is simply sent again): ready-made Valhalla routing tiles (`.tar` / `.tar.gz`), which
+  need no building on the server, or an `.osm.pbf` the server then builds. Build the tiles on any
+  computer with `server/tools/build_road_tiles.py` (`pip install pyvalhalla`). This is the way to add
+  big regions to a small server: building needs 1-4 GB of memory, and on a 1 GB machine the build
+  was killed and the region showed "Stopped when the server restarted". New routes:
+  `POST /api/admin/roads/uploads`, `PUT /api/admin/roads/uploads/<id>` (raw bytes with `?offset=`,
+  or JSON `{offset, data}` in base64), `POST .../finish`, `DELETE .../<id>`. An upload left idle for
+  30 minutes is dropped. Archives are unpacked safely (only `.gph` files under the tile levels).
+- **Routing options are editable.** Settings → Street maps → Routing options (web) and Account →
+  Server admin → Street maps (Android): which hops are drawn along streets (min/max length, max
+  time gap, walking vs car speed, allowed detour, road search distance) and the default gap rules
+  for estimated car routes in exports. Stored in `DATA_DIR/roads/settings.json`; "Use the suggested
+  values" restores the defaults. `GET/PUT /api/admin/roads/settings`; `/api/config` has
+  `gap_rules` so apps show the server's defaults.
+- Android: the date bar follows the agreed design (‹ › between days with points, the bubble beside
+  the finger rising with it and showing the day it opens, a Years / Months / Days stepper that fills
+  as the next zoom gets close, and a dashed marker for the day you'll land on).
+
+## 0.21.0 (Android 1.16.0)
+- **How likely you saw each other.** Every crossing now carries a rough, four-step guess (likely,
+  possibly, less likely, unlikely) and what it looked like (spent time together, met briefly,
+  walked together, travelled the same way, crossed paths, passed by). It is worked out once from
+  the exact match (how close, for how long, how far apart in time, whether you were moving, and
+  how much of it rests on positions filled in across a gap) and stored, so both people see the
+  same. Thresholds are coarse so it can't be used to read distances finer than the blurred place.
+  Results from earlier checks show no grade. See `crosspaths/likelihood.py`.
+- **Checks use fixed settings.** People no longer choose the closeness or time tolerance: every
+  check uses `CHECK_RADIUS_M` (100) and `CHECK_WINDOW_MIN` (15), so grades mean the same for
+  everyone. Values sent by older apps are ignored. The web client no longer shows the sliders.
+- **Export: estimated car routes (experimental).** `GET /api/uploads/<id>/export` takes
+  `estimated=embed` (add them to the file, kept apart: their own GPX track, flagged GeoJSON lines,
+  or an `estimated` CSV column) or `estimated=only` (just the routes, as a second file), plus
+  `gap_max_min`, `gap_max_km`, `gap_min_kmh`, `gap_max_kmh`. Suggested defaults: gaps up to
+  30 min and 50 km at 15-130 km/h. Routes come from the server's own street maps (Valhalla); with
+  none installed nothing is added. Response headers `X-Estimated-Gaps` and `X-Street-Maps` say
+  what happened. Estimated points are never used to find crossings.
+- Database: `crossing_events` gains `seen` and `how` (added automatically on start).
+## 0.20.0 (Android 1.15.0)
+- **Sign in with a phone number or Google.** Both are off until configured (`AUTH_PHONE`,
+  `AUTH_GOOGLE`; see HANDOVER.md "Sign-in methods"). Phone sign-in sends a 6-digit code on
+  WhatsApp; any country is allowed unless `PHONE_COUNTRIES` is set. A new number or Google
+  account picks a username to finish signing up; a signed-in user can add either to their account.
+- Phone numbers and Google account IDs are stored only as keyed hashes. Codes are hashed, single
+  use, expire after `OTP_TTL_MINUTES` (10) and are burnt after 5 wrong tries. Sends are limited per
+  number, per IP and per day (`LIMIT_OTP_*`) to cap the messaging bill.
+- New routes: `POST /api/auth/phone/start`, `/api/auth/phone/verify`, `/api/auth/google`,
+  `/api/auth/complete`. `/api/config` now has `auth` (which methods are on) and `/api/me` has
+  `sign_in_methods`.
+- New dependencies: `requests`, `google-auth`.
+
+## 0.19.0
+- **Arabic.** The web client (and the Android app, 1.14.0) is available in Arabic with a mirrored
+  right-to-left layout. Choose English, Arabic or "System" under Account → Language (or the link
+  on the sign-in screen); "System" follows the browser or phone. Dates use Arabic month and day
+  names but Gregorian dates and Western digits, so Hijri dates never appear. Fixed server
+  messages (errors, trust warnings) are translated by the clients; the API still returns English.
+  Time axes (the My map date bar, the welcome pages) stay left-to-right. Tests keep both Arabic
+  dictionaries complete (`tests/test_i18n.py`).
+- **New typeface: IBM Plex Sans Arabic** for both languages, self-hosted under `/static/fonts`
+  (SIL OFL 1.1, licence alongside), so no font request leaves your server. The service worker
+  keeps the font files cached.
+
+## 0.18.0
+- **Web: the date bar on My map.** The year / month / day buttons are replaced by the same bar as
+  the Android app: drag along it to move through the years, slide up to zoom into months and then
+  days (down to zoom out), or hold still, and let go to open the nearest day with data. Bars show
+  how many points each day has. A short how-to shows the first time, and from the ? button. The
+  zoom gesture and hold time are set on the Account tab.
+- **Web: a tutorial on first start.** Five full-screen cards (the animated crossing, then Import,
+  Connect, Check together and See where you crossed). Shown once per browser; *Account → Show the
+  tutorial again* replays it. The four-step strip under the header is gone, as on Android.
+- **Web: Account shows the server version**, so you can see what is running.
+
+## 0.17.2
+- **Street maps: the region Geofabrik calls "Israel and Palestine" is shown as "Palestine"**
+  (search still finds it by "Israel", Gaza, West Bank and the big cities).
+
+## 0.17.1
+- **Street maps: search finds countries that Geofabrik bundles.** Saudi Arabia, Kuwait, Qatar,
+  Bahrain, Oman and the UAE are one download called "GCC States" (searching "Saudi" found
+  nothing), and Israel and Palestine are one region. The search now also matches those country
+  names and a few big cities, and says what each region covers.
+
+## 0.17.0 (Android 1.12.0)
+- **Android: a tutorial on first start.** Five full-screen cards you swipe through: the animated
+  crossing, then Import, Connect, Check together and See where you crossed, each with its own
+  small animation. Shown once; *Account → Show the tutorial again* brings it back. The four-step
+  strip at the top of the screens is gone, since the tutorial covers it.
+- **Adding a timeline is one thing at a time.** *Import a timeline file* and *Scan my photos*
+  each open only their own screen (no second Files / Photos switch). Adding photos, another file
+  or your other timelines appears only after something is added, under *Add more to this
+  timeline*. Same on the web.
+- **"How to export your timeline"** names the list of apps clearly as guides. Each guide links to
+  the full illustrated guide in the wiki.
+
+## 0.16.0
+- **Street maps: journeys follow the roads.** Sparse histories (Google Timeline above all) keep
+  a trip as a handful of points, so the map drew straight lines through buildings and water.
+  Now, in countries the admin has downloaded, those stretches are drawn along the streets, both
+  on the results replay and in My Timeline. Trains, flights and ferries keep straight lines
+  (Google's travel mode is now read and stored; without it, routes much longer than the straight
+  line are rejected). Matching is unchanged: this only affects how your own path is drawn.
+- **Admins.** New `ADMIN_HANDLES` setting (comma-separated usernames). Admins see *Settings →
+  Server (admin) → Street maps* on the web, where they pick countries or regions from
+  Geofabrik's list. The server downloads the OpenStreetMap extract, prepares routing data in the
+  background (progress shown) into `data/roads/`, and can update or remove it later. Routing runs
+  inside the server with Valhalla (`pyvalhalla`); nobody's path leaves it.
+- New settings: `STREET_SNAP` (default on), `ROADS_MAX_DOWNLOAD_MB` (default 1500),
+  `ROADS_CATALOG_URL`. `mem_limit` in `docker-compose.yml` goes from 900m to 1500m because
+  preparing a map needs more memory for a while.
+- The image is about 260 MB larger (new `pyvalhalla` dependency). Copy the new
+  `docker-compose.yml` settings (`ADMIN_HANDLES`, `mem_limit`) to the NAS folder.
+- Check results from before a map was added keep straight lines until the check is run again.
+
+## 0.15.0 (Android 1.11.0)
+- **Five tabs:** Import · My Map · Checks · People · Account, in the web client and the Android
+  app. Checks is a raised round button in the middle. *Uploads* is now called *Import*.
+- **My Map** is its own tab: your timeline on the map by year, month and day (pick which
+  timeline when you have several). On Android it used to open only from a timeline's card.
+- **Account tab** on the web: theme, accent colour, how long uploads are kept, and Sign out
+  (these used to be in the header).
+- **New Checks page.** It opens with a big animated version of the app icon: the blue and green
+  routes draw in and cross, then the pin drops onto the crossing. Below it is what to do next (run
+  a check, review a request, import, connect), and tapping the crossing does it. Previous checks
+  are listed underneath and open up for details, results and delete.
+
+## 0.14.0 (Android 1.9.0)
+- **A guided path in the web client and the Android app.** A four-step strip under the header (timeline → connect →
+  check → crossings) shows where you are and what to do next, with a button for that step. It
+  fills in as steps are done and disappears once you have a finished check.
+- **"Run a check" invitation.** When you have a timeline and a connection you haven't checked
+  with yet (or someone is waiting for your agreement), the Checks tab icon pulses and the Checks
+  page opens with a card to start the check in one tap.
+- **Motion.** Tabs switch with a sliding indicator and the page slides in from the side of the
+  tab you picked; the results page rises in and out, and its Summary / Map switch slides too.
+  All of it respects the system "reduce motion" setting.
+
 ## 0.13.0
-Older app versions keep working with this server. To update: copy the files and restart; no
-rebuild. The database is updated on first start.
+- **Combine sources into one timeline.** A timeline can now be built from several sources at
+  once (app files, a photo scan, and your other timelines) and you can add more sources later.
+  New: `POST /api/uploads/<id>/sources` (same fields as `POST /api/uploads`). Both take `file`
+  (any number) and `merge_ids` (your other timelines); `remove_merged=1` deletes those once they
+  are folded in. Duplicate points are dropped; trust and home/work areas are re-checked, keeping
+  areas you edited. Adding sources restarts the timeline's retention clock.
+- Each timeline lists its sources (`sources`: label, files, points, added_at). The `format`
+  field now reads like "Google Maps, GPX, Photos". Timelines from before this version show one source.
+- **Export:** `GET /api/uploads/<id>/export?format=gpx|geojson|csv` downloads your own timeline,
+  all sources combined. Only ever your own points.
+- Web: the Uploads tab builds a timeline from staged sources (Files / Photos / My timelines),
+  then offers to export a copy. Each timeline has *＋ Add source* and *Export a copy*.
+- Database: new nullable `uploads.sources` column, added automatically at start-up.
 
-**Fewer steps**
-- **Connect and check in one go.** A request can carry your timeline and settings. When the other
-  person accepts and picks their timeline, the check starts at once: one request and one answer
-  instead of two of each. Nothing is compared until both people have agreed.
-- If you both send each other a request, you're simply connected (and the check runs, if you both
-  added a timeline) instead of the second person getting an error.
-- Starting a check without choosing a timeline uses your newest one.
-- A check that found nothing now says when that's because your timelines cover different dates.
-- Reaching the daily limit of checks no longer stops you from connecting by QR code or shake.
-- Home and work areas get a place name, and imported files a readable type ("Google Maps Timeline"
-  instead of "on-device").
-- Error messages rewritten: what happened and what to do next, and how long to wait after a limit.
+## 0.12.2 (Android 1.7.1)
+- **One icon style everywhere.** Emoji and text symbols used as icons (tab bar, Back, Play/Pause,
+  Filter, Sort, Fit, Delete, warnings, Meet in person, Choose file, Scan photos…) are replaced by
+  one set of line icons that matches the app icon, in both the Android app and the web client.
+  The three crossing types are redrawn in the same language: a pin (same place), two routes
+  crossing (crossed paths) and two routes side by side (travelled together). The set lives in
+  `mobile/src/icons.js`, with an identical copy in the web client.
+- Web: the settings button's gear icon is no longer squeezed to half width.
 
-**Fixed**
-- Google Timeline exports from iPhones lost the start and end of every trip.
-- One damaged entry in an export no longer makes the whole file unreadable; files that are cut
-  short or too big say so. Uploads that couldn't be used don't count towards the daily limit.
-- Comparing long stretches spent together could run out of memory. It now needs a small, steady
-  amount, with exactly the same results.
-- A check could stay on "running" forever after a restart, run twice after a double tap, or fail
-  with a technical message when a timeline had been deleted.
-- A check request now ends when the timeline behind it is deleted.
-- Checks refused for another reason no longer use up the daily limit.
-- Signing in clears earlier wrong passwords. Two people can't redeem one QR code at the same moment.
-- Invite links use https behind an HTTPS proxy, or the address in the new `PUBLIC_URL` setting.
-- The installed web app no longer keeps an error page for offline use.
-
-**Privacy and security**
-- Home and work areas are deleted together with the timeline (also for timelines already deleted).
-- Someone you blocked or declined can't undo that by deleting the connection.
-- Results past their end date are gone at once, not up to an hour later. Unfinished checks are
-  deleted after 14 days and the activity log after 90 days.
-- Wrong invite codes are limited. Files inside a zip may be at most `MAX_UPLOAD_MB` each once
-  unzipped (was twice that). CrossPaths can't be embedded in other sites.
-
-**Running a server**
-- `docker-compose.yml` now passes on `CHECK_INVITE_DAYS` and `LIMIT_*` from `.env`; before, they
-  were ignored. Your keys stay in `data/keys.json`; `.env` doesn't change them.
-- New `BIND` setting (e.g. `127.0.0.1`), and instructions for using the published image.
-- New `/api/sync`: everything the home screen needs in one request, or "unchanged".
-- The web page is sent compressed. Every error under `/api/` is JSON.
+## 0.12.1
+- **Deploy: updates install themselves.** `docker-compose.yml` now runs the published image
+  `ghcr.io/qawalah/crosspaths:latest` with the Watchtower label, instead of building on the
+  host and mounting the code. Only `./data` is mounted. To switch, replace `docker-compose.yml`
+  on the host (keep `.env` and `data/`) and start the project again. The image is
+  `linux/amd64` only; ARM hosts build it themselves. See DEPLOY.md, section 3.
 
 ## 0.12.0
 - **Import from more apps.** Uploads now accept GPX, TCX, FIT, KML/KMZ, GeoJSON and CSV files

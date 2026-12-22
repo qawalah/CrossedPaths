@@ -1,4 +1,4 @@
-// ---------- themes: dark / light (or follow the system) + an accent colour ----------
+// ---------- themes: light (always the start) / dark + an accent colour ----------
 // `colors` is one shared object that every screen reads while rendering. Changing the theme
 // rewrites it in place and the app re-renders from the top (see themeContext.js).
 const DARK = {
@@ -10,33 +10,33 @@ const DARK = {
 };
 const LIGHT = {
   bg: "#f3f5fa", panel: "#ffffff", panel2: "#eef1f7", line: "#dbe1ec", text: "#0f172a", muted: "#5b6578",
-  accent2: "#2563eb", warn: "#92400e", bad: "#b91c1c", good: "#166534",
+  accent2: "#2563eb", warn: "#b45309", bad: "#dc2626", good: "#15803d",
   chrome: "rgba(255,255,255,0.95)", chip: "rgba(255,255,255,0.94)", badge: "#eef2fa", pressed: "#e3e8f2", scrim: "rgba(15,23,42,0.35)",
   warnBg: "#fff4dc", warnBorder: "#f1c77a", warnText: "#7a4a00", badBg: "#fdecee", badBorder: "#f3b4bc", badText: "#9f1d2c",
   toast: "#ffffff", activeBg: "#e3f5f2",
 };
-export const ACCENTS = {
+import { DEVICE_LOCALE, onLanguage, pl, RTL, t, UI_LOCALE } from "./i18n";
+
+export let ACCENTS;
+onLanguage(() => {
+  ACCENTS = {
   // [accent, text on the accent] in dark and in light
-  teal: { name: "Teal", dark: ["#2dd4bf", "#04222a"], light: ["#0f766e", "#ffffff"] },
-  blue: { name: "Blue", dark: ["#60a5fa", "#061a33"], light: ["#2563eb", "#ffffff"] },
-  violet: { name: "Violet", dark: ["#a78bfa", "#1b0e33"], light: ["#7c3aed", "#ffffff"] },
-  amber: { name: "Amber", dark: ["#fbbf24", "#2a1a02"], light: ["#b45309", "#ffffff"] },
-  rose: { name: "Rose", dark: ["#fb7185", "#33060f"], light: ["#e11d48", "#ffffff"] },
+  teal: { name: t("Teal"), dark: ["#2dd4bf", "#04222a"], light: ["#0f766e", "#ffffff"] },
+  blue: { name: t("Blue"), dark: ["#60a5fa", "#061a33"], light: ["#2563eb", "#ffffff"] },
+  violet: { name: t("Violet"), dark: ["#a78bfa", "#1b0e33"], light: ["#7c3aed", "#ffffff"] },
+  amber: { name: t("Amber"), dark: ["#fbbf24", "#2a1a02"], light: ["#b45309", "#ffffff"] },
+  rose: { name: t("Rose"), dark: ["#fb7185", "#33060f"], light: ["#e11d48", "#ffffff"] },
 };
-export const THEME_MODES = [
-  ["system", "System"],
-  ["dark", "Dark"],
-  ["light", "Light"],
-];
-export const DEFAULT_THEME = { mode: "system", accent: "teal" };
+});
+// The app starts in light mode whatever the phone is set to; the sun/moon button at the top switches it.
+export const DEFAULT_THEME = { mode: "light", accent: "teal" };
 
 export const colors = { ...DARK, accent: ACCENTS.teal.dark[0], onAccent: ACCENTS.teal.dark[1], isDark: true };
 
-/** Rewrite `colors` for this preference; systemScheme is "light" | "dark" | null. Returns a key that
- * changes whenever the colours do. */
-export function applyTheme(pref, systemScheme) {
+/** Rewrite `colors` for this preference. Returns a key that changes whenever the colours do. */
+export function applyTheme(pref) {
   const p = { ...DEFAULT_THEME, ...(pref || {}) };
-  const dark = p.mode === "dark" || (p.mode !== "light" && systemScheme !== "light");
+  const dark = p.mode === "dark"; // an old "system" choice now means light too
   Object.assign(colors, dark ? DARK : LIGHT);
   const a = (ACCENTS[p.accent] || ACCENTS.teal)[dark ? "dark" : "light"];
   colors.accent = a[0];
@@ -45,7 +45,20 @@ export function applyTheme(pref, systemScheme) {
   return `${dark ? "d" : "l"}-${ACCENTS[p.accent] ? p.accent : "teal"}`;
 }
 
-export const pillColor = (level) => ({ high: colors.good, medium: colors.warn, low: colors.bad }[level] || colors.muted);
+export const pillColor = (level) =>
+  ({
+    high: colors.good,
+    done: colors.good,
+    medium: colors.warn,
+    awaiting_consent: colors.warn,
+    pending: colors.warn,
+    running: colors.accent2,
+    low: colors.bad,
+    failed: colors.bad,
+    declined: colors.bad,
+    expired: colors.bad,
+    insufficient: colors.muted,
+  }[level] || colors.muted);
 
 // Used whenever the server's /api/config hasn't loaded (e.g. it was unreachable at launch),
 // so maps are never left blank. Same free, key-less style the server defaults to.
@@ -66,33 +79,46 @@ export function localDayKey(d) {
 export const KIND_COLOR = { same_place: "#3987e5", passing: "#d95926", shared_route: "#199e70" };
 
 // [unused, label] - the icon is drawn by components/KindIcon.js
-export const KIND_LABEL = {
-  same_place: ["", "Same place"],
-  passing: ["", "Crossed paths"],
-  shared_route: ["", "Travelled together"],
+export let KIND_LABEL;
+onLanguage(() => {
+  KIND_LABEL = {
+  same_place: ["", t("Same place")],
+  passing: ["", t("Crossed paths")],
+  shared_route: ["", t("Travelled together")],
 };
+});
+
+/** How likely the two saw each other at a crossing (server: crosspaths/likelihood.py), 0-3. */
+export let SEEN_LABEL, SEEN_SHORT, HOW_LABEL;
+export function seenColor(tier) {
+  return [colors.muted, colors.warn, colors.accent2, colors.good][tier] || colors.muted;
+}
+onLanguage(() => {
+  SEEN_LABEL = [t("Unlikely you saw each other"), t("Less likely you saw each other"), t("Possibly saw each other"), t("Likely saw each other")];
+  SEEN_SHORT = [t("Unlikely"), t("Less likely"), t("Possibly"), t("Likely")];
+  /** What the crossing looked like: the reason behind the grade. */
+  HOW_LABEL = {
+    spent_time: t("Spent time together"),
+    met_briefly: t("Met briefly"),
+    walked_together: t("Walked together"),
+    travelled_same_way: t("Travelled the same way"),
+    crossed_paths: t("Crossed paths"),
+    passed_by: t("Passed by"),
+  };
+});
 
 /** What each kind means, for the "?" legend. */
 export function kindHelp(kind, radiusM = 100, windowMin = 15) {
   return {
-    same_place: `You were both at the same spot (within ${radiusM} m), mostly staying put - a café, a mall, a mosque. You may have been there up to ${windowMin} min apart: one arriving as the other left.`,
-    passing: "You were both on the move and went through the same spot within a few minutes of each other - walking or driving past. Over in a few minutes.",
-    shared_route: "You moved the same way at the same time for a while - the same road, bus or train.",
+    same_place: t("You were both at the same spot (within {m} m), mostly staying put - a café, a mall, a mosque. You may have been there up to {min} min apart: one arriving as the other left.", { m: radiusM, min: windowMin }),
+    passing: t("You were both on the move and went through the same spot within a few minutes of each other - walking or driving past. Over in a few minutes."),
+    shared_route: t("You moved the same way at the same time for a while - the same road, bus or train."),
   }[kind];
 }
 
-// The interface is English, so dates are too: an Arabic-language phone would otherwise mix
-// Hijri dates and Arabic digits into English sentences. Place names still follow the language.
-function deviceLocale() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().locale || "en-GB";
-  } catch (e) {
-    return "en-GB";
-  }
-}
-export const DEVICE_LOCALE = deviceLocale();
-export const UI_LOCALE = /^en\b/i.test(DEVICE_LOCALE) ? DEVICE_LOCALE : "en-GB";
-export const PREFERS_ARABIC = /^ar\b/i.test(DEVICE_LOCALE);
+// Language, locale and direction live in i18n.js. English UI: English dates even on an Arabic phone;
+// Arabic UI: Arabic month/day names with Gregorian dates and Western digits.
+export { DEVICE_LOCALE, UI_LOCALE };
 
 export function fmtDay(d) {
   return d.toLocaleDateString(UI_LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -108,54 +134,40 @@ export function dateStr(ts) {
   if (!ts) return "";
   return new Date(ts * 1000).toLocaleDateString(UI_LOCALE, { day: "numeric", month: "short", year: "numeric" });
 }
-/** "24 h", "6 days" - time from now until a server timestamp. */
-export function timeUntil(ts) {
+export function hoursLeft(ts) {
+  if (ts == null) return t("kept until you delete it");
   const h = (ts * 1000 - Date.now()) / 3600000;
-  if (h < 1) return "less than an hour";
-  if (h < 48) return `${Math.round(h)} h`;
-  return `${Math.round(h / 24)} days`;
-}
-/** "Deleted in 24 h" / "Kept until you delete it" */
-export function deletedIn(ts) {
-  if (ts == null) return "Kept until you delete it";
-  return ts * 1000 <= Date.now() ? "Being deleted" : `Deleted in ${timeUntil(ts)}`;
-}
-/** Where a timeline came from. Newer servers send a readable name; older ones only an internal one. */
-export function sourceName(u) {
-  if (u.format_label) return u.format_label;
-  const f = String(u.format || "");
-  if (/on-device|segments|records|semantic/.test(f)) return "Google Maps Timeline";
-  if (/photo/.test(f)) return "Photos";
-  if (/swarm/.test(f)) return "Swarm check-ins";
-  return f.toUpperCase();
-}
-/** "Jun 2, 2025 – Mar 16, 2026" */
-export function dateSpan(u) {
-  return `${dateStr(u.from)} – ${dateStr(u.to)}`;
-}
-export const DEFAULT_RADIUS = 100;
-export const DEFAULT_WINDOW = 15;
-/** " · 300 m · 60 min", only when a check doesn't use the usual settings. */
-export function unusualSettings(c) {
-  return c.radius_m === DEFAULT_RADIUS && c.window_min === DEFAULT_WINDOW ? "" : ` · within ${c.radius_m} m and ${c.window_min} min`;
+  if (h <= 0) return t("expired");
+  if (h < 1) return t("<1 h left");
+  if (h < 48) return t("{n} h left", { n: Math.round(h) });
+  return t("{n} days left", { n: Math.round(h / 24) });
 }
 /** 24 -> "24 hours", 168 -> "7 days", 0 -> "Until I delete them". */
 export function keepLabel(h) {
-  if (!h) return "Until I delete them";
-  if (h === 24) return "24 hours";
-  if (h % 24) return `${h} hours`;
-  return `${h / 24} days`;
+  if (!h) return t("Until I delete them");
+  if (h === 24) return t("24 hours");
+  if (h === 168) return t("7 days");
+  if (h === 720) return t("30 days");
+  if (h % 24) return t("{n} hours", { n: h });
+  return t("{n} days", { n: h / 24 });
 }
-/** "deleted 24 hours after you add it" / "kept (encrypted) until you delete it" */
+/** "deleted 24 hours after you upload it" / "kept (encrypted) until you delete it" */
 export function keepPhrase(h) {
-  return h ? `deleted ${keepLabel(h)} after you add it` : "kept (encrypted) until you delete it";
+  return h ? t("deleted {when} after you upload it", { when: keepLabel(h) }) : t("kept (encrypted) until you delete it");
 }
 export function offsetText(m) {
-  return Math.abs(m) <= 2 ? "at about the same time" : `about ${Math.abs(m)} min apart`;
+  return Math.abs(m) <= 2 ? t("at about the same time") : t("about {n} min apart", { n: Math.abs(m) });
+}
+export function statusLabel(s) {
+  const labels = {
+    awaiting_consent: t("awaiting consent"), running: t("running"), done: t("done"), failed: t("failed"),
+    declined: t("declined"), expired: t("expired"), pending: t("pending"),
+  };
+  return labels[s] || String(s).replace("_", " ");
 }
 export function trustLabel(level) {
   return (
-    { high: "Looks authentic", medium: "Some anomalies", low: "Looks unusual", insufficient: "Too little data" }[
+    { high: t("Looks authentic"), medium: t("Some anomalies"), low: t("Looks unusual"), insufficient: t("Too little data") }[
       level
     ] || level
   );
@@ -163,15 +175,15 @@ export function trustLabel(level) {
 
 // ---------- place names (from the server's offline place database) ----------
 export function placeOf(e) {
-  return (PREFERS_ARABIC && e.place_ar) || e.place || "";
+  return (RTL && e.place_ar) || e.place || "";
 }
 export function markOf(e) {
-  return (PREFERS_ARABIC && e.landmark_ar) || e.landmark || "";
+  return (RTL && e.landmark_ar) || e.landmark || "";
 }
 /** The city part of a place ("Al Murūj, Riyadh" -> "Riyadh"), for the city filter. */
 export function cityOf(e) {
   const p = placeOf(e);
-  const sep = PREFERS_ARABIC && e.place_ar ? "،" : ",";
+  const sep = RTL && e.place_ar ? "،" : ",";
   const i = p.lastIndexOf(sep);
   return (i >= 0 ? p.slice(i + 1) : p).trim();
 }
@@ -179,5 +191,5 @@ export function whereText(e) {
   const named = [markOf(e), placeOf(e)].filter(Boolean).join(" · ");
   if (named) return named;
   // Not named yet (or nowhere near anything): the coordinates are still useful.
-  return Number.isFinite(e.lat) && Number.isFinite(e.lon) ? `${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}` : "Unnamed area";
+  return Number.isFinite(e.lat) && Number.isFinite(e.lon) ? `\u202A${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}\u202C` : t("Unnamed area");
 }

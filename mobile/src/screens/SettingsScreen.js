@@ -1,113 +1,173 @@
-import Constants from "expo-constants";
 import React, { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Switch, View } from "react-native";
+import { Text, TextInput } from "../components/AppText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Api, hostOf } from "../api";
-import { useAuth } from "../auth";
 import Button from "../components/Button";
-import Card from "../components/Card";
+import { getServerState, probeServer, setServerAddresses } from "../api";
+import { t } from "../i18n";
+import { colors } from "../theme";
+import Icon from "../components/Icon";
+import { useAuth } from "../auth";
 import { useToast } from "../components/Toast";
-import { confirm } from "../components/confirm";
-import { Chip, ScreenTitle, Segmented, TextButton } from "../components/ui";
-import { ACCENTS, colors, keepLabel, THEME_MODES } from "../theme";
-import { useTheme } from "../themeContext";
 import { useServerState } from "../useServer";
+
+const URL_RE = /^https?:\/\/[^\s/]+/;
 
 export default function SettingsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { user, setUser, cfg, logout } = useAuth();
-  const { pref, setTheme } = useTheme();
-  const server = useServerState();
+  const { refreshConfig } = useAuth();
   const toast = useToast();
-  const [saving, setSaving] = useState(null); // the choice being saved
-  const keepOptions = cfg.upload_keep_options || [cfg.upload_ttl_hours || 24];
-  const saved = user && user.upload_keep_hours != null ? user.upload_keep_hours : cfg.upload_ttl_hours;
-  const keep = saving != null ? saving : saved;
+  const now = useServerState();
+  const [home, setHome] = useState(() => getServerState().home);
+  const [alt, setAlt] = useState(() => getServerState().alt);
+  const [auto, setAuto] = useState(() => getServerState().auto);
+  const [busy, setBusy] = useState(false);
+  const [test, setTest] = useState(null); // {home: result, alt: result}
 
-  async function chooseKeep(h) {
-    if (h === saved || saving != null || !user || user.offline) return;
-    if (h && (!saved || h < saved) && !(await confirm(`Delete after ${keepLabel(h)}?`, `Timelines you added more than ${keepLabel(h)} ago are deleted now.`, "Change"))) return;
-    setSaving(h);
+  async function runTest() {
+    setTest({ home: { pending: true }, alt: alt.trim() ? { pending: true } : null });
+    const [h, a] = await Promise.all([probeServer(home, 4000), alt.trim() ? probeServer(alt, 4000) : Promise.resolve(null)]);
+    // Both must be the same server, or switching would sign you in somewhere else.
+    const mismatch = h && a && h.cfg && a.cfg && h.cfg.instance && a.cfg.instance && h.cfg.instance !== a.cfg.instance;
+    setTest({ home: h, alt: a, mismatch });
+  }
+
+  async function save() {
+    const h = home.trim(), a = alt.trim();
+    if (!URL_RE.test(h)) return toast(t("Enter the server address in full, starting with http:// or https://"), true);
+    if (a && !URL_RE.test(a)) return toast(t("Enter the backup address in full, starting with http:// or https://"), true);
+    setBusy(true);
     try {
-      setUser(await Api.updateSettings({ upload_keep_hours: h }));
-      toast(h ? `Your timelines are now deleted after ${keepLabel(h)}` : "Your timelines are now kept until you delete them");
-    } catch (e) {
-      toast(e.message, true);
+      if (a) {
+        const [ph, pa] = await Promise.all([probeServer(h, 4000), probeServer(a, 4000)]);
+        if (ph.cfg && pa.cfg && ph.cfg.instance && pa.cfg.instance && ph.cfg.instance !== pa.cfg.instance) {
+          setTest({ home: ph, alt: pa, mismatch: true });
+          return toast(t("Those two addresses are different servers. Check the backup address."), true);
+        }
+      }
+      await setServerAddresses({ home: h, alt: a, auto });
+      try {
+        await refreshConfig();
+        toast(t("Server addresses saved"));
+      } catch (e) {
+        // Saved anyway (you may be setting it up away from home), but say so.
+        toast(t("Saved, but the server can't be reached right now. Check the addresses and your connection."), true);
+      }
+      navigation.goBack();
     } finally {
-      setSaving(null);
+      setBusy(false);
     }
   }
 
-  async function signOut() {
-    if (await confirm("Sign out?", "Your timelines and results stay on the server.", "Sign out")) logout();
-  }
+  const input = {
+    backgroundColor: colors.panel2,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: 12,
+    color: colors.text,
+    textAlign: "left", // addresses are always left-to-right
+    writingDirection: "ltr",
+  };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: 40 }}>
-      <ScreenTitle>Settings</ScreenTitle>
-
-      <Card>
-        <Title>Keep my timelines for</Title>
-        <View accessibilityLabel="Keep my timelines for" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          {keepOptions.map((h) => (
-            <Chip key={String(h)} on={h === keep} label={keepLabel(h)} onPress={() => chooseKeep(h)} />
-          ))}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      contentContainerStyle={{ padding: 20, paddingTop: 20, paddingBottom: insets.bottom + 30 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {now.active ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 18 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.good }} />
+          <Text style={{ color: colors.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>
+            {now.via === "backup" ? t("Using the backup address") : t("Using the main address")} · {now.active}
+          </Text>
         </View>
-        <Text style={{ color: colors.muted, fontSize: 13, marginTop: 12, lineHeight: 19 }}>
-          {keep
-            ? "After that they're deleted from the server. Keep them longer to run new checks without adding them again."
-            : "They stay on the server, encrypted, until you delete them in My timeline."}
-          {cfg.results_ttl_days ? ` Results are deleted after ${cfg.results_ttl_days} days.` : ""}
-        </Text>
-      </Card>
+      ) : null}
 
-      <Card>
-        <Title>Appearance</Title>
-        <Segmented label="Theme" options={THEME_MODES} value={pref.mode} onChange={(mode) => setTheme({ mode })} style={{ marginTop: 12 }} />
-        <View accessibilityLabel="Colour" style={{ flexDirection: "row", gap: 6, marginTop: 12, marginLeft: -4 }}>
-          {Object.entries(ACCENTS).map(([k, a]) => {
-            const on = pref.accent === k;
-            return (
-              <Pressable
-                key={k}
-                onPress={() => setTheme({ accent: k })}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={a.name}
-                style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: on ? colors.text : "transparent", alignItems: "center", justifyContent: "center" }}
-              >
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: a[colors.isDark ? "dark" : "light"][0] }} />
-              </Pressable>
-            );
-          })}
+      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{t("Server address")}</Text>
+      <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4, marginBottom: 8, lineHeight: 18 }}>
+        {t("Your CrossPaths server's address, starting with https://.")}
+      </Text>
+      <TextInput
+        value={home}
+        onChangeText={setHome}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="https://crosspaths.example.com"
+        keyboardType="url"
+        placeholderTextColor={colors.muted}
+        style={input}
+      />
+      <TestLine r={test && test.home} />
+
+      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginTop: 22 }}>{t("Backup address (optional)")}</Text>
+      <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4, marginBottom: 8, lineHeight: 18 }}>
+        {t("Another address of the same server, used when the main one can't be reached.")}
+      </Text>
+      <TextInput
+        value={alt}
+        onChangeText={setAlt}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="https://backup.crosspaths.example.com"
+        keyboardType="url"
+        placeholderTextColor={colors.muted}
+        style={input}
+      />
+      <TestLine r={test && test.alt} />
+      {test && test.mismatch ? (
+        <Text style={{ color: colors.bad, fontSize: 12.5, marginTop: 6 }}>{t("These two addresses are different CrossPaths servers.")}</Text>
+      ) : null}
+
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          marginTop: 22,
+          padding: 14,
+          borderRadius: 14,
+          backgroundColor: colors.panel,
+          borderWidth: 1,
+          borderColor: colors.line,
+          opacity: alt.trim() ? 1 : 0.5,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.text, fontWeight: "700" }}>{t("Switch automatically")}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 3, lineHeight: 18 }}>
+            {t("Use the main address when it answers, the backup when it doesn't. Checked when the app opens, when you come back to it, and whenever the server can't be reached.")}
+          </Text>
         </View>
-      </Card>
+        <Switch value={auto && !!alt.trim()} disabled={!alt.trim()} onValueChange={setAuto} trackColor={{ true: colors.accent, false: colors.line }} />
+      </View>
+      {alt.trim() && !auto ? (
+        <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 8 }}>{t("Off: the app always uses the main address.")}</Text>
+      ) : null}
 
-      <Card>
-        <Title>Server</Title>
-        <Text style={{ color: colors.text, fontSize: 14.5, marginTop: 6 }} selectable>
-          {hostOf(server.active) || "Not set"}
-        </Text>
-        {server.via === "backup" ? <Text style={{ color: colors.warn, fontSize: 13, marginTop: 3 }}>Using the backup address</Text> : null}
-        <TextButton title="Change addresses" onPress={() => navigation.navigate("Server")} align="left" style={{ alignSelf: "flex-start", marginLeft: -8 }} />
-        <Text style={{ color: colors.muted, fontSize: 13 }}>
-          App {(Constants.expoConfig && Constants.expoConfig.version) || "?"} · Server {cfg.version || "unknown"}
-        </Text>
-      </Card>
-
-      <Card>
-        <Title>Account</Title>
-        <Text style={{ color: colors.text, fontSize: 14.5, marginTop: 6 }}>{user && user.handle ? `Signed in as @${user.handle}` : "Can't reach the server right now."}</Text>
-        <Button title="Sign out" variant="ghost" onPress={signOut} style={{ marginTop: 14 }} />
-      </Card>
+      <View style={{ flexDirection: "row", gap: 10, marginTop: 24 }}>
+        <Button title={t("Test")} variant="ghost" onPress={runTest} />
+        <Button title={t("Save")} onPress={save} loading={busy} style={{ flex: 1 }} />
+      </View>
     </ScrollView>
   );
 }
 
-function Title({ children }) {
+function TestLine({ r }) {
+  if (!r) return null;
+  if (r.pending) return <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 6 }}>{t("Checking…")}</Text>;
+  if (r.cfg)
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+        <Icon name="ok" size={15} color={colors.good} />
+        <Text style={{ color: colors.good, fontSize: 12.5, flexShrink: 1 }}>{t("Reachable · CrossPaths {v} · {ms} ms", { v: r.cfg.version, ms: r.ms })}</Text>
+      </View>
+    );
   return (
-    <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
-      {children}
-    </Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+      <Icon name="error" size={15} color={colors.bad} />
+      <Text style={{ color: colors.bad, fontSize: 12.5, flexShrink: 1 }}>{t("Not reachable from here ({error})", { error: r.error })}</Text>
+    </View>
   );
 }

@@ -11,12 +11,12 @@ import numpy as np
 from crosspaths.geo import haversine_m
 
 
-def summarize_track(times, tz_min: int = 0):
+def summarize_track(points, tz_min: int = 0):
     """Counts only - no coordinates - so this is small and fast even for 10+ years.
     Days are calendar days in the viewer's time zone (tz_min = minutes east of UTC)."""
-    t = np.asarray(times, dtype=np.float64)
-    if not t.size:
+    if not points:
         return {"years": [], "from": None, "to": None}
+    t = np.array([p.t for p in points], dtype=np.float64)
     day_epoch = np.floor((t + tz_min * 60) / 86400).astype(np.int64)
     days, counts = np.unique(day_epoch, return_counts=True)
 
@@ -49,7 +49,7 @@ def tz_param(v) -> int:
     """Minutes east of UTC from a query string; anything odd falls back to UTC."""
     try:
         return max(-840, min(840, int(float(v))))
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError):
         return 0
 
 

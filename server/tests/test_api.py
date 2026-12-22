@@ -68,7 +68,8 @@ def wait_done(c, h, cid, timeout=60):
 def test_full_flow_and_privacy():
     app, c, d = make_client()
     ha, hb, ua, ub, conn = setup_pair(c)
-    assert ua["format"] == "on-device" and ub["format"] == "records"
+    assert ua["format"] == "Google Maps" and ub["format"] == "Google Maps"
+    assert ua["sources"][0]["label"] == "Google Maps" and ua["sources"][0]["points"] > 100
     assert ua["trust"]["level"] == "high" and len(ua["zones"]) == 2
 
     # Nothing runs until BOTH consent
@@ -268,6 +269,34 @@ def test_device_registration_and_unregister():
     shutil.rmtree(d, ignore_errors=True)
 
 
+def test_push_text_follows_the_device_language():
+    from server.messages import push_text
+    assert push_text("new_request", "en", who="sara") == ("New request", "@sara wants to check paths with you")
+    assert push_text("new_request", "ar", who="sara")[1].startswith("\u200e@sara\u200e ")     # handle stays one LTR unit
+    assert push_text("new_request", None, who="sara")[0] == "New request"                      # unknown language: English
+    assert push_text("check_done", "ar", n=1)[1] == "لقينا تقاطع واحد"
+    assert push_text("check_done", "ar", n=2)[1] == "لقينا تقاطعين"
+    assert push_text("check_done", "ar", n=5)[1] == "لقينا 5 تقاطعات"
+    assert push_text("check_done", "ar", n=12)[1] == "لقينا 12 تقاطع"
+    assert push_text("check_done", "ar", n=0)[1] == "ما لقينا أي تقاطع"
+    assert push_text("check_done", "en", n=1)[1] == "1 crossing found"
+    assert push_text("check_done", "en", n=3)[1] == "3 crossings found"
+    assert push_text("connected", "en", who="omar", checking=True)[1] == "You're connected with @omar - checking your paths now"
+
+
+def test_device_language_is_kept_and_not_wiped_by_a_later_registration():
+    app, c, d = make_client()
+    h = reg(c, "alice")
+    tok = "ExponentPushToken[lang1]"
+    assert c.post("/api/devices", headers=h, json={"platform": "android", "push_token": tok, "lang": "ar"}).status_code == 200
+    assert c.post("/api/devices", headers=h, json={"platform": "android", "push_token": tok}).status_code == 200      # an older app: no lang
+    assert c.post("/api/devices", headers=h, json={"platform": "android", "push_token": "ExponentPushToken[lang2]", "lang": "fr"}).status_code == 200
+    con = sqlite3.connect(os.path.join(d, "crosspaths.db")); con.row_factory = sqlite3.Row
+    langs = {r["push_token"]: r["lang"] for r in con.execute("SELECT push_token, lang FROM devices")}
+    assert langs == {tok: "ar", "ExponentPushToken[lang2]": None}
+    shutil.rmtree(d, ignore_errors=True)
+
+
 def test_notify_is_best_effort_and_never_breaks_the_request():
     # No real network in this sandbox; send_expo_push should fail closed without raising.
     from server.notifications import send_expo_push
@@ -431,7 +460,7 @@ def test_old_database_is_migrated():
     init_db(d)
     con = sqlite3.connect(os.path.join(d, "crosspaths.db"))
     assert con.execute("SELECT place FROM crossing_events").fetchone()[0] is None
-    assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 1
     con.close()
     shutil.rmtree(d, ignore_errors=True)
 
@@ -587,10 +616,83 @@ def test_upload_many_files_and_archives():
     r = c.post("/api/uploads", headers=h, data={"file": files}, content_type="multipart/form-data")
     j = r.get_json()
     assert r.status_code == 201, j
-    assert j["format"] in ("fit+gpx (2 files)", "gpx+fit (2 files)") and j["import"]["skipped"] == 1
+    assert j["format"] in ("GPX, FIT", "FIT, GPX") and j["import"]["skipped"] == 1
+    assert sorted((e["label"], e["files"]) for e in j["sources"]) == [("FIT", 1), ("GPX", 1)]
     z = zipped([("activities/a.gpx", gpx(pts[800:1200]))])
     r = c.post("/api/uploads", headers=h, data={"file": (io.BytesIO(z), "export.zip")}, content_type="multipart/form-data")
-    assert r.status_code == 201 and r.get_json()["format"] == "gpx"
+    assert r.status_code == 201 and r.get_json()["format"] == "GPX"
     r = c.post("/api/uploads", headers=h, data={"file": (io.BytesIO(b"hello"), "x.txt")}, content_type="multipart/form-data")
     assert r.status_code == 400 and "GPX" in r.get_json()["error"]
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def test_combine_sources_add_later_and_export():
+    from test_importers import gpx, fit
+    from crosspaths import parse_files
+    app, c, d = make_client()
+    h, other = reg(c, "builder"), reg(c, "someone")
+    pts = synth.raw_points("A", 11)
+    photos = {"photoPoints": [{"t": t, "lat": la, "lon": lo} for t, la, lo, *_ in pts[1200:1300]]}
+    # 1. Build: Strava-like GPX + a photo scan in one go
+    r = c.post("/api/uploads", headers=h, data={"file": [(io.BytesIO(gpx(pts[:600])), "run.gpx"),
+                                                         (io.BytesIO(json.dumps(photos).encode()), "photo-timeline.json")]},
+               content_type="multipart/form-data")
+    j = r.get_json()
+    assert r.status_code == 201, j
+    assert {e["label"] for e in j["sources"]} == {"GPX", "Photos"} and j["format"] in ("GPX, Photos", "Photos, GPX")
+    first, n0 = j["id"], j["points"]
+    # the person edits their home/work areas; adding sources keeps that edit
+    assert c.put(f"/api/uploads/{first}/zones", headers=h, json={"zones": []}).status_code == 200
+    # 2. A separate Google upload, then fold it in later together with a FIT file
+    g2 = upload(c, h, synth.to_records_json(pts[600:1200])).get_json()
+    r = c.post(f"/api/uploads/{first}/sources", headers=h,
+               data={"file": (io.BytesIO(fit(pts[1300:1500])), "ride.fit"), "merge_ids": g2["id"], "remove_merged": "1"},
+               content_type="multipart/form-data")
+    j = r.get_json()
+    assert r.status_code == 200, j
+    assert {e["label"] for e in j["sources"]} == {"GPX", "Photos", "Google Maps", "FIT"}
+    assert j["points"] > n0 + 700 and j["import"]["added_points"] == j["points"] - n0
+    assert j["import"]["removed"] == [g2["id"]]
+    ids = [u["id"] for u in c.get("/api/uploads", headers=h).get_json()]
+    assert ids == [first]                                     # the merged one is gone
+    # adding the same file again adds nothing new (duplicates are dropped)
+    r = c.post(f"/api/uploads/{first}/sources", headers=h, data={"file": (io.BytesIO(fit(pts[1300:1500])), "ride.fit")},
+               content_type="multipart/form-data")
+    assert r.get_json()["import"]["added_points"] == 0 and r.get_json()["points"] == j["points"]
+    # 3. Export in each format; GPX reads back in with the same points
+    for kind, mime in (("gpx", "gpx"), ("geojson", "geo+json"), ("csv", "csv")):
+        e = c.get(f"/api/uploads/{first}/export?format={kind}", headers=h)
+        assert e.status_code == 200 and mime in e.content_type and "attachment" in e.headers["Content-Disposition"]
+        back, _ = parse_files([("x." + kind, e.data)])
+        assert abs(len(back) - j["points"]) <= j["points"] * 0.02, (kind, len(back), j["points"])
+    assert c.get(f"/api/uploads/{first}/export?format=kml", headers=h).status_code == 400
+    # 4. Nobody else can export or merge your timeline
+    assert c.get(f"/api/uploads/{first}/export", headers=other).status_code == 404
+    mine = upload(c, other, synth.spoofed_records_json(200)).get_json()
+    r = c.post(f"/api/uploads/{mine['id']}/sources", headers=other, data={"merge_ids": first}, content_type="multipart/form-data")
+    assert r.status_code == 404
+    assert c.post(f"/api/uploads/{first}/sources", headers=h, data={}, content_type="multipart/form-data").status_code == 400
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def test_admin_stats_are_admin_only_and_aggregate():
+    app, c, d = make_client(ADMIN_HANDLES={"alice"})
+    ha, hb, ua, ub, conn = setup_pair(c)
+    assert c.get("/api/me", headers=ha).get_json()["is_admin"] is True
+    assert c.get("/api/me", headers=hb).get_json()["is_admin"] is False
+    assert c.get("/api/admin/stats", headers=hb).status_code == 403
+    assert c.get("/api/admin/stats").status_code == 401
+    r = c.post("/api/checks", headers=ha, json={"connection_id": conn, "upload_id": ua["id"]})
+    cid = r.get_json()["id"]
+    assert c.post(f"/api/checks/{cid}/consent", headers=hb, json={"upload_id": ub["id"]}).status_code == 200
+    wait_done(c, ha, cid)
+    assert c.get(f"/api/checks/{cid}/my-track", headers=ha).status_code == 200
+    s = c.get("/api/admin/stats", headers=ha).get_json()
+    assert s["users"]["total"] == 2 and s["users"]["new_7d"] == 2 and s["users"]["active_7d"] == 2 and s["users"]["sign_in"]["password"] == 2
+    assert s["uploads"]["total"] == 2 and s["uploads"]["stored"] == 2
+    assert s["connections"] == {"accepted": 1}
+    assert s["checks"]["total"] == 1 and s["checks"]["finished"] == 1 and s["checks"]["crossings_found"] > 0
+    assert s["views"]["results_opened_total"] == 1
+    assert s["daily"][-1]["signups"] == 2 and s["daily"][-1]["checks"] == 1
+    assert '"lat"' not in json.dumps(s) and "track_json" not in json.dumps(s)   # nothing location-shaped
     shutil.rmtree(d, ignore_errors=True)
