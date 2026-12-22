@@ -97,7 +97,8 @@ def stats(db, cfg, started_at, road_regions=()):
             "crossings_found": sum(found),
             "current": _grouped(db, "SELECT status, COUNT(*) FROM checks GROUP BY status"),
             "recent_errors": [{"at": r["finished_at"], "error": r["error"]} for r in db.execute(
-                "SELECT finished_at, error FROM checks WHERE status='failed' ORDER BY finished_at DESC LIMIT 5").fetchall()],
+                "SELECT c.finished_at, COALESCE((SELECT json_extract(a.meta, '$.error') FROM audit_log a WHERE a.ref_id=c.id AND a.action='check_failed' "
+                "ORDER BY a.at DESC LIMIT 1), c.error) AS error FROM checks c WHERE c.status='failed' ORDER BY c.finished_at DESC LIMIT 5").fetchall()],
         },
         "uploads": {
             "total": _one(db, "SELECT COUNT(*) FROM uploads"),

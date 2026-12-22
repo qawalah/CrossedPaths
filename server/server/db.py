@@ -41,6 +41,12 @@ def init_db(data_dir):
     if con.execute("PRAGMA user_version").fetchone()[0] < 1:
         con.execute("UPDATE crossing_events SET place=NULL, place_ar=NULL, landmark=NULL, landmark_ar=NULL WHERE place=''")
         con.execute("PRAGMA user_version = 1")
+    # user_version 2: home/work areas of timelines that are already deleted go too, and old failed
+    # checks lose the technical error text (server paths) people were shown.
+    if con.execute("PRAGMA user_version").fetchone()[0] < 2:
+        con.execute("UPDATE uploads SET zones='[]' WHERE purged_at IS NOT NULL")
+        con.execute("UPDATE checks SET error='The check didn''t finish. Run it again.' WHERE status='failed'")
+        con.execute("PRAGMA user_version = 2")
     con.commit()
     con.close()
     return path

@@ -7,6 +7,19 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
+## 0.28.2
+Fixes only; nothing looks different. The database is updated on first start.
+- **iPhone Google Maps Timeline exports work.** They were refused with "Couldn't find any
+  time-stamped locations" because trips store their start and end differently from Android.
+- **Checks need far less memory.** Comparing two people who spent months together could use up a
+  1 GB server. The results are the same; long comparisons take somewhat longer.
+- A check that was running when the server restarted no longer stays on "running" forever, and two
+  taps on Agree at the same moment no longer run it twice.
+- If a timeline is deleted before its check runs, both people get a plain message instead of a
+  technical one with a server path. Admins still see the technical reason in Server stats.
+- **Privacy:** home and work areas are deleted together with their timeline (also for timelines
+  already deleted), and someone you blocked or declined can't undo that by removing the connection.
+
 ## 0.28.1 (Android 1.20.2)
 - The **Account** tab is now called **Settings** (with a gear icon) on the web and in the app, and
   text that pointed to "the Account tab" now says "the Settings tab".

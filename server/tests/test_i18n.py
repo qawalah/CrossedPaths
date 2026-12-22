@@ -34,6 +34,8 @@ def _server_messages():
         msgs.add(re.sub(r"\{[^}]*\}", "{n}", m))
     msgs.add("Too little data to judge")
     msgs.add("A check with them is already running.")
+    from server import runner
+    msgs |= {runner.UNFINISHED, runner.TIMELINE_GONE}
     return msgs
 
 

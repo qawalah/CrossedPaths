@@ -442,6 +442,8 @@ export default {
   "You can only check with accepted connections": "تقدر تقارن بس مع الأشخاص اللي قبلوا طلبك",
   "There is already an open check with this person": "في مقارنة مفتوحة مع هذا الشخص من قبل",
   "This check is no longer waiting for consent": "هذي المقارنة ما عادت تنتظر الموافقة",
+  "The check didn't finish. Run it again.": "المقارنة ما اكتملت. شغّلها مرة ثانية.",
+  "A timeline was deleted before the check could run. Import it again, then run a new check.": "انحذف خط زمني قبل ما تشتغل المقارنة. استورده من جديد وشغّل مقارنة جديدة.",
   "You already consented": "سبق ووافقت",
   "You can't connect with this person.": "ما تقدر تربط حسابك مع هذا الشخص.",
   "This code has expired or was already used. Ask for a new one.": "انتهى هذا الرمز أو انستخدم من قبل. اطلب رمز جديد.",
