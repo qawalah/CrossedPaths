@@ -1,5 +1,6 @@
 """Background work: running checks and purging expired data."""
 import json
+import logging
 import threading
 import time
 
@@ -16,6 +17,16 @@ from .notifications import send_localized
 from .store import delete_points, load_points
 
 _one_at_a_time = threading.Semaphore(1)   # keep RAM bounded on a small server
+log = logging.getLogger("crosspaths")
+
+# What people see when a check fails (both clients translate these). The technical reason goes to
+# the log and to the admin's server stats.
+UNFINISHED = "The check didn't finish. Run it again."
+TIMELINE_GONE = "A timeline was deleted before the check could run. Import it again, then run a new check."
+
+
+class TimelineGone(Exception):
+    """One side's timeline was deleted before the check got to run."""
 
 
 def _trim(points, df, dt):
@@ -152,8 +163,13 @@ def run_check_job(app, check_id):
         try:
             _run(app, con, check_id)
         except Exception as ex:  # noqa: BLE001
+            con.rollback()
+            gone = isinstance(ex, (TimelineGone, FileNotFoundError))
+            if not gone:
+                log.exception("check %s failed", check_id)
             con.execute("UPDATE checks SET status='failed', error=?, finished_at=? WHERE id=?",
-                        (f"{type(ex).__name__}: {ex}"[:300], time.time(), check_id))
+                        (TIMELINE_GONE if gone else UNFINISHED, time.time(), check_id))
+            audit(con, None, "check_failed", check_id, {"error": f"{type(ex).__name__}: {ex}"[:300]})
             con.commit()
         finally:
             con.close()
@@ -163,9 +179,9 @@ def _run(app, con, check_id):
     cfg = app.config
     chk = con.execute("SELECT * FROM checks WHERE id=?", (check_id,)).fetchone()
     parts = con.execute("SELECT p.*, u.zones FROM check_participants p JOIN uploads u ON u.id=p.upload_id "
-                        "WHERE p.check_id=? ORDER BY p.user_id", (check_id,)).fetchall()
+                        "WHERE p.check_id=? AND u.purged_at IS NULL ORDER BY p.user_id", (check_id,)).fetchall()
     if len(parts) != 2:
-        raise RuntimeError("uploads no longer available")
+        raise TimelineGone("timeline deleted")
     tracks, zones = [], []
     for p in parts:
         pts = _trim(load_points(cfg, p["upload_id"]), p["date_from"], p["date_to"])
@@ -211,13 +227,26 @@ def purge(app):
         now = time.time()
         for r in con.execute("SELECT id FROM uploads WHERE purged_at IS NULL AND purge_after < ?", (now,)).fetchall():
             delete_points(cfg, r["id"])
-            con.execute("UPDATE uploads SET purged_at=? WHERE id=?", (now, r["id"]))
+            con.execute("UPDATE uploads SET purged_at=?, zones='[]' WHERE id=?", (now, r["id"]))
         con.execute("DELETE FROM checks WHERE results_expire IS NOT NULL AND results_expire < ?", (now,))
         con.execute("UPDATE checks SET status='expired' WHERE status='awaiting_consent' AND expires_at < ?", (now,))
         con.execute("DELETE FROM login_failures WHERE at < ?", (now - 86400,))
         con.execute("DELETE FROM pair_codes WHERE expires_at < ?", (now - 86400,))
         con.execute("DELETE FROM shakes WHERE at < ?", (now - 600,))
         con.execute("DELETE FROM usage_counters WHERE day < date('now','-7 day')")
+        con.commit()
+    finally:
+        con.close()
+
+
+def fail_interrupted(app):
+    """Checks left "running" by a restart never finish. Only call this as the server starts,
+    before it can have started any check itself."""
+    con = connect(app.config["DATA_PATH"])
+    try:
+        for r in con.execute("SELECT id FROM checks WHERE status='running'").fetchall():
+            con.execute("UPDATE checks SET status='failed', error=?, finished_at=? WHERE id=?", (UNFINISHED, time.time(), r["id"]))
+            audit(con, None, "check_failed", r["id"], {"error": "the server restarted during the check"})
         con.commit()
     finally:
         con.close()

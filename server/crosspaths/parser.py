@@ -76,6 +76,11 @@ def _latlng(v):
     return (lat, lon) if abs(lat) <= 90 and abs(lon) <= 180 else None
 
 
+def _place(x):
+    """A position that is the text itself (iPhone: "geo:48.85,2.29") or {"latLng": text} (Android)."""
+    return _latlng(x.get("latLng") if isinstance(x, dict) else x)
+
+
 def _e7(d, la="latitudeE7", lo="longitudeE7"):
     if not isinstance(d, dict) or la not in d or lo not in d:
         return None
@@ -191,15 +196,14 @@ def _parse_segments(segs) -> list[Point]:
                 out.append(Point(t, *ll, None, "path"))
         v = s.get("visit")
         if v and t0 is not None and t1 is not None:
-            loc = (v.get("topCandidate") or {}).get("placeLocation")
-            ll = _latlng(loc.get("latLng") if isinstance(loc, dict) else loc)
+            ll = _place((v.get("topCandidate") or {}).get("placeLocation"))
             if ll:
                 out += [Point(t0, *ll, None, "visit"), Point(t1, *ll, None, "visit")]
         a = s.get("activity")
         if a and t0 is not None and t1 is not None:
             spans.append((t0, t1, travel_mode((a.get("topCandidate") or {}).get("type"))))
-            st = _latlng((a.get("start") or {}).get("latLng"))
-            en = _latlng((a.get("end") or {}).get("latLng"))
+            st = _place(a.get("start"))
+            en = _place(a.get("end"))
             if st:
                 out.append(Point(t0, *st, None, "activity"))
             if en:

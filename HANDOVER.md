@@ -103,7 +103,7 @@ version is bumped on `main`, and published as `ghcr.io/qawalah/crosspaths:<versi
 label, so **deploying is: bump the version, push to `main`; Watchtower installs it**. Code is not
 bind-mounted any more; only `./data` is mounted. Never touch `./data`.
 
-Tests (66 passing), from `server/`:
+Tests (144 passing), from `server/`:
 ```bash
 pip install -r requirements.txt pytest
 python -m pytest -q

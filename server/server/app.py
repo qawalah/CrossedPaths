@@ -48,6 +48,7 @@ def create_app(overrides=None, start_background=True):
     started_at = time.time()
     app.teardown_appcontext(close_db)
     if start_background:
+        runner.fail_interrupted(app)
         runner.purge(app)
         runner.start_purge_loop(app)
 
@@ -467,7 +468,7 @@ def create_app(overrides=None, start_background=True):
         if request.form.get("remove_merged") in ("1", "true") and merged:
             for r in merged:            # the person chose to fold those timelines into this one
                 delete_points(app.config, r["id"])
-                db.execute("UPDATE uploads SET purged_at=? WHERE id=?", (time.time(), r["id"]))
+                db.execute("UPDATE uploads SET purged_at=?, zones='[]' WHERE id=?", (time.time(), r["id"]))
                 removed.append(r["id"])
         row = db.execute("SELECT * FROM uploads WHERE id=?", (uid,)).fetchone()
         audit(db, g.user["id"], action, uid, {"points": row["points_count"], "trust": level, "merged": len(merged), "removed": len(removed)})
@@ -560,7 +561,7 @@ def create_app(overrides=None, start_background=True):
         own_upload(upload_id)
         delete_points(app.config, upload_id)
         db = get_db()
-        db.execute("UPDATE uploads SET purged_at=? WHERE id=?", (time.time(), upload_id))
+        db.execute("UPDATE uploads SET purged_at=?, zones='[]' WHERE id=?", (time.time(), upload_id))
         db.commit()
         return jsonify({"ok": True})
 
@@ -744,6 +745,8 @@ def create_app(overrides=None, start_background=True):
         c = db.execute("SELECT * FROM connections WHERE id=? AND (requester_id=? OR addressee_id=?)", (cid, g.user["id"], g.user["id"])).fetchone()
         if not c:
             err("Connection not found", 404)
+        if c["status"] in ("blocked", "declined") and c["addressee_id"] != g.user["id"]:
+            return jsonify({"ok": True})   # deleting it would undo the other person's "no"; don't reveal it either
         db.execute("DELETE FROM connections WHERE id=?", (cid,))   # cascades to their checks and results
         db.commit()
         return jsonify({"ok": True})
@@ -826,6 +829,8 @@ def create_app(overrides=None, start_background=True):
     @auth
     def consent(check_id):
         d, db, me_id = body(), get_db(), g.user["id"]
+        my_check(check_id)                 # settles a lapsed check first, in its own transaction
+        db.execute("BEGIN IMMEDIATE")      # two taps at once: the second waits, then sees the first one's answer
         c = my_check(check_id)
         if c["status"] != "awaiting_consent":
             err("This check is no longer waiting for consent", 409)
