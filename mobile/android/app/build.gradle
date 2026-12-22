@@ -115,8 +115,8 @@ android {
         applicationId 'com.example.crosspaths'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "1.20.2"
+        versionCode 30
+        versionName "1.20.3"
     }
     signingConfigs {
         debug {
