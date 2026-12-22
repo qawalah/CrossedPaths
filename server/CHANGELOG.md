@@ -7,7 +7,7 @@ migration), MINOR for new features, PATCH for bugfixes. Pre-1.0, expect MINOR bu
 To check what's running on your server, visit `/api/config` — it reports the running
 `version`. That's the number to compare against this file when deciding whether to update.
 
-## 0.28.2
+## 0.28.2 (Android 1.20.3)
 Fixes only; nothing looks different. The database is updated on first start.
 - **iPhone Google Maps Timeline exports work.** They were refused with "Couldn't find any
   time-stamped locations" because trips store their start and end differently from Android.
