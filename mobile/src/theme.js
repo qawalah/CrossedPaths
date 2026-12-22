@@ -10,14 +10,14 @@ const DARK = {
 };
 const LIGHT = {
   bg: "#f3f5fa", panel: "#ffffff", panel2: "#eef1f7", line: "#dbe1ec", text: "#0f172a", muted: "#5b6578",
-  accent2: "#2563eb", warn: "#b45309", bad: "#dc2626", good: "#15803d",
+  accent2: "#2563eb", warn: "#92400e", bad: "#b91c1c", good: "#166534",
   chrome: "rgba(255,255,255,0.95)", chip: "rgba(255,255,255,0.94)", badge: "#eef2fa", pressed: "#e3e8f2", scrim: "rgba(15,23,42,0.35)",
   warnBg: "#fff4dc", warnBorder: "#f1c77a", warnText: "#7a4a00", badBg: "#fdecee", badBorder: "#f3b4bc", badText: "#9f1d2c",
   toast: "#ffffff", activeBg: "#e3f5f2",
 };
 export const ACCENTS = {
   // [accent, text on the accent] in dark and in light
-  teal: { name: "Teal", dark: ["#2dd4bf", "#04222a"], light: ["#0d9488", "#ffffff"] },
+  teal: { name: "Teal", dark: ["#2dd4bf", "#04222a"], light: ["#0f766e", "#ffffff"] },
   blue: { name: "Blue", dark: ["#60a5fa", "#061a33"], light: ["#2563eb", "#ffffff"] },
   violet: { name: "Violet", dark: ["#a78bfa", "#1b0e33"], light: ["#7c3aed", "#ffffff"] },
   amber: { name: "Amber", dark: ["#fbbf24", "#2a1a02"], light: ["#b45309", "#ffffff"] },
@@ -45,20 +45,7 @@ export function applyTheme(pref, systemScheme) {
   return `${dark ? "d" : "l"}-${ACCENTS[p.accent] ? p.accent : "teal"}`;
 }
 
-export const pillColor = (level) =>
-  ({
-    high: colors.good,
-    done: colors.good,
-    medium: colors.warn,
-    awaiting_consent: colors.warn,
-    pending: colors.warn,
-    running: colors.accent2,
-    low: colors.bad,
-    failed: colors.bad,
-    declined: colors.bad,
-    expired: colors.bad,
-    insufficient: colors.muted,
-  }[level] || colors.muted);
+export const pillColor = (level) => ({ high: colors.good, medium: colors.warn, low: colors.bad }[level] || colors.muted);
 
 // Used whenever the server's /api/config hasn't loaded (e.g. it was unreachable at launch),
 // so maps are never left blank. Same free, key-less style the server defaults to.
@@ -121,13 +108,36 @@ export function dateStr(ts) {
   if (!ts) return "";
   return new Date(ts * 1000).toLocaleDateString(UI_LOCALE, { day: "numeric", month: "short", year: "numeric" });
 }
-export function hoursLeft(ts) {
-  if (ts == null) return "kept until you delete it";
+/** "24 h", "6 days" - time from now until a server timestamp. */
+export function timeUntil(ts) {
   const h = (ts * 1000 - Date.now()) / 3600000;
-  if (h <= 0) return "expired";
-  if (h < 1) return "<1 h left";
-  if (h < 48) return `${Math.round(h)} h left`;
-  return `${Math.round(h / 24)} days left`;
+  if (h < 1) return "less than an hour";
+  if (h < 48) return `${Math.round(h)} h`;
+  return `${Math.round(h / 24)} days`;
+}
+/** "Deleted in 24 h" / "Kept until you delete it" */
+export function deletedIn(ts) {
+  if (ts == null) return "Kept until you delete it";
+  return ts * 1000 <= Date.now() ? "Being deleted" : `Deleted in ${timeUntil(ts)}`;
+}
+/** Where a timeline came from. Newer servers send a readable name; older ones only an internal one. */
+export function sourceName(u) {
+  if (u.format_label) return u.format_label;
+  const f = String(u.format || "");
+  if (/on-device|segments|records|semantic/.test(f)) return "Google Maps Timeline";
+  if (/photo/.test(f)) return "Photos";
+  if (/swarm/.test(f)) return "Swarm check-ins";
+  return f.toUpperCase();
+}
+/** "Jun 2, 2025 – Mar 16, 2026" */
+export function dateSpan(u) {
+  return `${dateStr(u.from)} – ${dateStr(u.to)}`;
+}
+export const DEFAULT_RADIUS = 100;
+export const DEFAULT_WINDOW = 15;
+/** " · 300 m · 60 min", only when a check doesn't use the usual settings. */
+export function unusualSettings(c) {
+  return c.radius_m === DEFAULT_RADIUS && c.window_min === DEFAULT_WINDOW ? "" : ` · within ${c.radius_m} m and ${c.window_min} min`;
 }
 /** 24 -> "24 hours", 168 -> "7 days", 0 -> "Until I delete them". */
 export function keepLabel(h) {
@@ -136,9 +146,9 @@ export function keepLabel(h) {
   if (h % 24) return `${h} hours`;
   return `${h / 24} days`;
 }
-/** "deleted 24 hours after you upload it" / "kept (encrypted) until you delete it" */
+/** "deleted 24 hours after you add it" / "kept (encrypted) until you delete it" */
 export function keepPhrase(h) {
-  return h ? `deleted ${keepLabel(h)} after you upload it` : "kept (encrypted) until you delete it";
+  return h ? `deleted ${keepLabel(h)} after you add it` : "kept (encrypted) until you delete it";
 }
 export function offsetText(m) {
   return Math.abs(m) <= 2 ? "at about the same time" : `about ${Math.abs(m)} min apart`;

@@ -1,90 +1,102 @@
 import React, { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import Slider from "@react-native-community/slider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Button from "../components/Button";
-import { useToast } from "../components/Toast";
 import { Api } from "../api";
-import { colors, dateStr } from "../theme";
-import DateRangePicker from "../components/DateRangePicker";
-import UploadPicker from "../components/UploadPicker";
+import Button from "../components/Button";
+import CheckOptions, { apiDates } from "../components/CheckOptions";
+import TimelineChoice from "../components/TimelineChoice";
+import { useToast } from "../components/Toast";
+import { Field, ModalHeader, Notice } from "../components/ui";
+import { colors, DEFAULT_RADIUS, DEFAULT_WINDOW } from "../theme";
 
-// Shown when I initiate a check with an accepted connection: choosing my own upload,
-// closeness / time-tolerance and (optional) date range implies my consent immediately.
-export default function NewCheckModal({ route, navigation, uploads, onDone }) {
-  const { connectionId, other } = route.params;
+export const PRIVACY = "They only see when and roughly where your paths crossed, never your route or timeline. Your home and work are left out.";
+
+// Ask someone to check paths. With `connectionId` it's someone I'm already connected with; without,
+// I type a username and the request carries the check with it. Asking is my own agreement.
+export default function NewCheckModal({ route, navigation, data }) {
+  const { connectionId, other, radius, window } = route.params || {};
+  const { uploads, connections, loaded, refresh } = data;
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const [handle, setHandle] = useState("");
   const [uploadId, setUploadId] = useState(uploads[0] && uploads[0].id);
-  // The uploads list may arrive after this screen opens (polling); pick the newest then.
+  // The list may arrive after this screen opens, or change while it's open.
   useEffect(() => {
-    if (!uploadId && uploads[0]) setUploadId(uploads[0].id);
-  }, [uploads]);
-  const [radius, setRadius] = useState(100);
-  const [window, setWindow] = useState(15);
-  const [dateFrom, setDateFrom] = useState(null);
-  const [dateTo, setDateTo] = useState(null);
+    if (uploads[0] && !uploads.some((u) => u.id === uploadId)) setUploadId(uploads[0].id);
+  }, [uploads, uploadId]);
+  const [opt, setOpt] = useState({ radius: radius || DEFAULT_RADIUS, window: window || DEFAULT_WINDOW, from: null, to: null });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
 
   async function send() {
-    if (!uploadId) {
-      toast("Choose a timeline first", true);
-      return;
+    const name = handle.trim().replace(/^@/, "").toLowerCase();
+    if (!connectionId && !name) return setError("Enter their username.");
+    const known = connectionId ? null : connections.find((c) => c.other.toLowerCase() === name);
+    if (known && known.status === "pending") {
+      // They already asked me: answering that is the same thing.
+      if (known.direction === "incoming") return navigation.replace("ReviewCheck", { connectionId: known.id });
+      return setError(`You've already asked @${known.other}. They haven't answered yet.`);
     }
     setBusy(true);
+    setError(null);
     try {
-      await Api.createCheck({
-        connection_id: connectionId,
-        upload_id: uploadId,
-        radius_m: Math.round(radius),
-        window_min: Math.round(window),
-        date_from: dateFrom ? dateFrom.getTime() / 1000 : null,
-        date_to: dateTo ? dateTo.getTime() / 1000 : null,
-      });
-      toast("Request sent. It runs once they agree.");
-      await onDone();
-      navigation.goBack();
+      const check = { upload_id: uploadId, radius_m: opt.radius, window_min: opt.window, ...apiDates(opt) };
+      const conn = connectionId || (known && known.id);
+      if (conn) await Api.createCheck({ connection_id: conn, ...check });
+      const r = conn ? null : await Api.requestConnection(name, check);
+      // They had just asked me too: that's both of us agreeing, so it's already under way.
+      if (r && r.status === "accepted") toast(r.check && r.check.status !== "awaiting_consent" ? "Checking now" : r.note || `You're connected with @${name}.`);
+      else toast(`Sent. @${other || name} has to agree first.`);
+      await refresh();
+      navigation.navigate("Main", { screen: "People" });
     } catch (e) {
-      toast(e.message, true);
-    } finally {
+      setError(e.message);
       setBusy(false);
     }
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.panel }}
-      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: 40 }}
-    >
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>Check paths with @{other}</Text>
-      <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>
-        They will only see when and roughly where (about 100 m) your paths crossed — never your
-        route or full timeline. Your home and work areas are excluded.
-      </Text>
-
-      <Label>Your timeline</Label>
-      <UploadPicker uploads={uploads} value={uploadId} onChange={setUploadId} />
-
-      <Label>
-        Closeness: <Text style={{ color: colors.text }}>{Math.round(radius)} m</Text>
-      </Label>
-      <Slider minimumValue={50} maximumValue={300} step={10} value={radius} onValueChange={setRadius}
-        minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.line} thumbTintColor={colors.accent} />
-
-      <Label>
-        Time tolerance: <Text style={{ color: colors.text }}>{Math.round(window)} min</Text>
-      </Label>
-      <Slider minimumValue={5} maximumValue={60} step={5} value={window} onValueChange={setWindow}
-        minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.line} thumbTintColor={colors.accent} />
-
-      <Label>Date range (optional)</Label>
-      <DateRangePicker from={dateFrom} to={dateTo} onChangeFrom={setDateFrom} onChangeTo={setDateTo} />
-
-      <Button title="Send request & agree" onPress={send} loading={busy} style={{ marginTop: 24 }} />
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: colors.panel }}>
+      <ModalHeader title={other ? `Check paths with @${other}` : "Check paths with someone"} onClose={() => navigation.goBack()} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: insets.bottom + 30 }}>
+        {uploads.length ? (
+          <>
+            {connectionId ? null : (
+              <Field
+                label="Their username"
+                style={{ marginBottom: 14 }}
+                value={handle}
+                onChangeText={(t) => {
+                  setHandle(t);
+                  setError(null);
+                }}
+                placeholder="@username"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                returnKeyType="send"
+                onSubmitEditing={send}
+              />
+            )}
+            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>{PRIVACY}</Text>
+          </>
+        ) : null}
+        <TimelineChoice uploads={uploads} loaded={loaded} value={uploadId} onChange={setUploadId} navigation={navigation} />
+        {uploads.length ? (
+          <>
+            <CheckOptions value={opt} onChange={setOpt} />
+            {error ? <Notice kind="bad" style={{ marginTop: 16 }}>{error}</Notice> : null}
+            <Button title="Ask to check paths" onPress={send} loading={busy} style={{ marginTop: 20 }} />
+          </>
+        ) : null}
+        {connectionId ? null : (
+          <View style={{ marginTop: 32, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 20 }}>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>Together right now?</Text>
+            <Text style={{ color: colors.muted, fontSize: 14, marginTop: 4, marginBottom: 12, lineHeight: 20 }}>Scan each other's code or shake your phones together to check on the spot.</Text>
+            <Button title="Meet in person" variant="ghost" onPress={() => navigation.replace("AddNearby")} />
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
-}
-
-function Label({ children }) {
-  return <Text style={{ color: colors.muted, fontSize: 13, marginTop: 18, marginBottom: 6 }}>{children}</Text>;
 }

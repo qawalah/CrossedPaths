@@ -1,9 +1,11 @@
 import React, { useMemo } from "react";
-import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import Button from "./Button";
 import ChipScroller from "./ChipScroller";
+import Icon from "./Icon";
 import KindIcon from "./KindIcon";
 import Sheet from "./Sheet";
+import { Chip, Field } from "./ui";
 import { cityOf, colors, KIND_COLOR, KIND_LABEL, kindHelp, placeOf } from "../theme";
 
 export const DUR_STEPS = [0, 5, 15, 30, 60];
@@ -51,32 +53,6 @@ export function applyFilters(events, f, bounds) {
   return out;
 }
 
-function Chip({ on, label, onPress, icon, count }) {
-  const fg = on ? colors.onAccent : colors.text;
-  return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 99,
-        borderWidth: 1.5,
-        borderColor: on ? colors.accent : colors.line,
-        backgroundColor: on ? colors.accent : colors.panel2,
-      }}
-    >
-      {icon ? <KindIcon kind={icon} size={15} color={fg} /> : null}
-      <Text style={{ color: fg, fontWeight: "700", fontSize: 13 }} numberOfLines={1}>
-        {label}
-      </Text>
-      {count != null ? <Text style={{ color: on ? fg : colors.muted, fontSize: 12.5, opacity: on ? 0.8 : 1 }}>{count}</Text> : null}
-    </Pressable>
-  );
-}
-
 function Label({ children }) {
   return <Text style={{ color: colors.muted, fontSize: 13, marginTop: 16, marginBottom: 8 }}>{children}</Text>;
 }
@@ -102,12 +78,11 @@ export function FilterSheet({ visible, onClose, events, f, setF, shown }) {
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>Filter crossings</Text>
+    <Sheet visible={visible} onClose={onClose} title="Filter crossings">
       <Label>Type</Label>
       <Row>
         {Object.entries(KIND_LABEL).map(([k, v]) => (
-          <Chip key={k} on={f.kinds.includes(k)} icon={k} label={v[1]} onPress={() => toggleKind(k)} />
+          <Chip key={k} on={f.kinds.includes(k)} icon={(c) => <KindIcon kind={k} size={16} color={c} />} label={v[1]} onPress={() => toggleKind(k)} />
         ))}
       </Row>
       {years.length > 1 ? (
@@ -136,7 +111,7 @@ export function FilterSheet({ visible, onClose, events, f, setF, shown }) {
         <>
           <Label>Place</Label>
           <Row>
-            <Chip on icon="same_place" label={`${f.place}  ✕`} onPress={() => set({ place: null })} />
+            <Chip on icon={(c) => <Icon name="close" size={15} color={c} strokeWidth={2.4} />} label={f.place} accessibilityLabel={`Remove the filter ${f.place}`} onPress={() => set({ place: null })} />
           </Row>
         </>
       ) : null}
@@ -146,18 +121,10 @@ export function FilterSheet({ visible, onClose, events, f, setF, shown }) {
           <Chip key={m} on={f.minDur === m} label={m ? `${m}+ min` : "Any"} onPress={() => set({ minDur: m })} />
         ))}
       </Row>
-      <Label>Place or landmark contains</Label>
-      <TextInput
-        value={f.q}
-        onChangeText={(q) => set({ q })}
-        placeholder="e.g. Olaya, airport, mall"
-        placeholderTextColor={colors.muted}
-        autoCorrect={false}
-        style={{ backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 11, color: colors.text }}
-      />
+      <Field label="Place name" style={{ marginTop: 16 }} value={f.q} onChangeText={(q) => set({ q })} placeholder="e.g. Olaya, airport, mall" autoCorrect={false} returnKeyType="done" />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
         <Text style={{ color: colors.text, flex: 1 }}>Only crossings in the visible map area</Text>
-        <Switch value={f.inView} onValueChange={(v) => set({ inView: v })} trackColor={{ true: colors.accent, false: colors.line }} />
+        <Switch accessibilityLabel="Only crossings in the visible map area" value={f.inView} onValueChange={(v) => set({ inView: v })} trackColor={{ true: colors.accent, false: colors.line }} />
       </View>
       <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
         <Button title="Clear" variant="ghost" onPress={() => setF({ ...freshFilters(), sort: f.sort })} />
@@ -169,8 +136,7 @@ export function FilterSheet({ visible, onClose, events, f, setF, shown }) {
 
 export function LegendSheet({ visible, onClose, radiusM, windowMin }) {
   return (
-    <Sheet visible={visible} onClose={onClose}>
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 6 }}>What the types mean</Text>
+    <Sheet visible={visible} onClose={onClose} title="What the types mean">
       {Object.entries(KIND_LABEL).map(([k, v]) => (
         <View key={k} style={{ flexDirection: "row", gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
           <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: colors.badge, alignItems: "center", justifyContent: "center" }}>

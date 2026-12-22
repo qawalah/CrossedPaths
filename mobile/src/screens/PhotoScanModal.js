@@ -1,18 +1,32 @@
 import * as FileSystem from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
-import React, { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Api } from "../api";
 import Button from "../components/Button";
-import Card from "../components/Card";
 import DateRangePicker from "../components/DateRangePicker";
 import { useToast } from "../components/Toast";
-import { Api } from "../api";
+import { ModalHeader, Notice, TextButton } from "../components/ui";
+import { useStopGuard } from "../components/useStopGuard";
 import { colors, trustLabel } from "../theme";
 
 const BATCH_SIZE = 200; // assets fetched per getAssetsAsync page
 const CONCURRENCY = 16; // getAssetInfoAsync calls in flight at once
 const MIN_POINTS = 20; // server's minimum per upload
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(new Array(Math.min(limit, items.length)).fill(0).map(worker));
+  return out;
+}
 
 // Builds a {"photoPoints": [...]} timeline straight from the phone's photo library -
 // an alternative to exporting a Google Timeline JSON. Nothing leaves the device except
@@ -22,33 +36,26 @@ export default function PhotoScanModal({ navigation, cfg, onDone }) {
   const toast = useToast();
   const [dateFrom, setDateFrom] = useState(null);
   const [dateTo, setDateTo] = useState(null);
-  const [scanning, setScanning] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [phase, setPhase] = useState(null); // null | scan | upload
   const [progress, setProgress] = useState(null); // { scanned, total, found }
+  const [error, setError] = useState(null);
+  const run = useRef(null); // the AbortController of the scan in progress
 
-  async function mapLimit(items, limit, fn) {
-    const out = new Array(items.length);
-    let next = 0;
-    async function worker() {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i], i);
-      }
-    }
-    await Promise.all(new Array(Math.min(limit, items.length)).fill(0).map(worker));
-    return out;
-  }
+  const stop = () => run.current && run.current.abort();
+  useEffect(() => stop, []);
+  const leaving = useStopGuard(navigation, !!phase, stop, "Stop adding your photos?");
 
   async function scanAndUpload() {
-    setScanning(true);
+    const ctrl = new AbortController();
+    run.current = ctrl;
+    const stopped = () => ctrl.signal.aborted;
+    setError(null);
+    setPhase("scan");
     setProgress({ scanned: 0, total: 0, found: 0 });
+    let fileUri = null;
     try {
       const perm = await MediaLibrary.requestPermissionsAsync();
-      if (perm.status !== "granted") {
-        toast("Photo library access is needed to scan for geotagged photos", true);
-        setScanning(false);
-        return;
-      }
+      if (perm.status !== "granted") return setError("Allow access to your photos in your phone's settings, then try again.");
 
       const baseOpts = {
         mediaType: [MediaLibrary.MediaType.photo],
@@ -56,7 +63,6 @@ export default function PhotoScanModal({ navigation, cfg, onDone }) {
         createdAfter: dateFrom ? dateFrom.getTime() : undefined,
         createdBefore: dateTo ? dateTo.getTime() : undefined,
       };
-
       const points = [];
       let scanned = 0;
       let after;
@@ -64,12 +70,14 @@ export default function PhotoScanModal({ navigation, cfg, onDone }) {
       while (hasNextPage) {
         const page = await MediaLibrary.getAssetsAsync({ ...baseOpts, first: BATCH_SIZE, after });
         const infos = await mapLimit(page.assets, CONCURRENCY, async (asset) => {
+          if (stopped()) return null;
           try {
             return await MediaLibrary.getAssetInfoAsync(asset);
           } catch (e) {
             return null;
           }
         });
+        if (stopped()) return;
         for (const info of infos) {
           scanned++;
           const loc = info && info.location;
@@ -83,96 +91,64 @@ export default function PhotoScanModal({ navigation, cfg, onDone }) {
         hasNextPage = page.hasNextPage;
       }
 
-      setScanning(false);
-
       if (points.length < MIN_POINTS) {
-        toast(
+        return setError(
           points.length === 0
-            ? "None of those photos carry GPS data. Many apps strip location on save/share — try photos straight from the camera."
-            : `Only ${points.length} geotagged photos found — need at least ${MIN_POINTS}. Try widening the date range.`,
-          true
+            ? "None of those photos have a location saved. Photos sent through other apps often lose it, so look for ones taken with this phone's camera."
+            : `Only ${points.length} photos have a location, and it takes at least ${MIN_POINTS}. Try more dates.`
         );
-        return;
       }
 
-      setUploading(true);
+      setPhase("upload");
       points.sort((a, b) => a.t - b.t);
-      const fileUri = FileSystem.cacheDirectory + `photo-timeline-${Date.now()}.json`;
+      fileUri = FileSystem.cacheDirectory + `photo-timeline-${Date.now()}.json`;
       await FileSystem.writeAsStringAsync(fileUri, JSON.stringify({ photoPoints: points }));
-
       if (cfg && cfg.max_upload_mb) {
         const info = await FileSystem.getInfoAsync(fileUri);
-        if (info.size && info.size > cfg.max_upload_mb * 1048576) {
-          toast(`That's too much data for one upload (limit ${cfg.max_upload_mb} MB) — narrow the date range.`, true);
-          return;
-        }
+        if (info.size && info.size > cfg.max_upload_mb * 1048576) return setError(`That's more than the ${cfg.max_upload_mb} MB limit. Choose fewer dates.`);
       }
-
-      const u = await Api.upload(fileUri, "photo-timeline.json");
-      toast(`Timeline built from ${points.length} photos · ${trustLabel(u.trust.level)}`);
+      if (stopped()) return;
+      const u = await Api.upload(fileUri, "photo-timeline.json", ctrl.signal);
+      toast(`Timeline added from ${points.length} photos${u.trust.level === "high" ? "" : `. ${trustLabel(u.trust.level)}`}`);
       await onDone();
+      leaving();
       navigation.goBack();
     } catch (e) {
-      toast(e.message || "Couldn't scan your photo library", true);
+      if (stopped()) onDone(); // it may have just made it: show what the server has
+      else setError(e.message || "Couldn't read your photos. Please try again.");
     } finally {
-      setScanning(false);
-      setUploading(false);
+      // The list of places doesn't need to stay in the app's cache.
+      if (fileUri) FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+      setPhase(null);
+      setProgress(null);
     }
   }
 
-  const busy = scanning || uploading;
-
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.panel }}
-      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: 40 }}
-    >
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>Build timeline from photos</Text>
-      <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 20 }}>
-        An alternative to importing a timeline file: CrossPaths reads the GPS location and
-        date already saved in your photos' metadata and turns that into a timeline, right here on
-        your phone. Photos with no location (screenshots, downloaded images, some messaging apps)
-        are skipped.
-      </Text>
+    <View style={{ flex: 1, backgroundColor: colors.panel }}>
+      <ModalHeader title="Use my photos" onClose={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: insets.bottom + 30 }}>
+        <Text style={{ color: colors.muted, fontSize: 14.5, lineHeight: 21 }}>
+          Your timeline is made from the place and time saved in your photos. The photos themselves stay on your phone.
+        </Text>
+        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14.5, marginTop: 20, marginBottom: 8 }}>Only these dates (optional)</Text>
+        <DateRangePicker from={dateFrom} to={dateTo} onChangeFrom={setDateFrom} onChangeTo={setDateTo} />
 
-      <Text style={{ color: colors.muted, fontSize: 13, marginTop: 18, marginBottom: 6 }}>Limit to a date range (optional)</Text>
-      <DateRangePicker from={dateFrom} to={dateTo} onChangeFrom={setDateFrom} onChangeTo={setDateTo} />
-      <Text style={{ color: colors.muted, fontSize: 11, marginTop: 6 }}>
-        Leave both empty to scan your whole library. A narrower range scans faster.
-      </Text>
-
-      {progress ? (
-        <Card style={{ marginTop: 18 }}>
-          <Text style={{ color: colors.text, fontWeight: "700" }}>
-            {scanning ? "Scanning…" : uploading ? "Uploading…" : "Done"}
-          </Text>
-          <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>
-            {progress.total ? `${progress.scanned} / ${progress.total} photos checked` : "Starting…"} · {progress.found} with
-            location
-          </Text>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, marginTop: 10, overflow: "hidden" }}>
-            <View
-              style={{
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: colors.accent,
-                width: `${progress.total ? Math.round((progress.scanned / progress.total) * 100) : 0}%`,
-              }}
-            />
+        {progress ? (
+          <View accessibilityLiveRegion="polite" style={{ marginTop: 22 }}>
+            <Text style={{ color: colors.text, fontSize: 14.5 }}>
+              {phase === "upload" ? "Uploading your timeline…" : progress.total ? `${progress.scanned} of ${progress.total} photos, ${progress.found} with a place` : "Looking for photos…"}
+            </Text>
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, marginTop: 10, overflow: "hidden" }}>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.accent, width: `${progress.total ? Math.round((progress.scanned / progress.total) * 100) : 0}%` }} />
+            </View>
           </View>
-        </Card>
-      ) : null}
+        ) : null}
 
-      <Button
-        title={scanning ? "Scanning…" : uploading ? "Uploading…" : "📷 Scan photo library"}
-        onPress={scanAndUpload}
-        loading={busy}
-        disabled={busy}
-        style={{ marginTop: 20 }}
-      />
-      <Pressable onPress={() => navigation.goBack()} disabled={busy} style={{ marginTop: 14, alignItems: "center" }}>
-        <Text style={{ color: colors.muted, fontSize: 13 }}>Cancel</Text>
-      </Pressable>
-    </ScrollView>
+        {error ? <Notice kind="bad" style={{ marginTop: 18 }}>{error}</Notice> : null}
+        <Button title={phase === "scan" ? "Reading your photos…" : phase === "upload" ? "Uploading…" : "Scan my photos"} onPress={scanAndUpload} loading={!!phase} style={{ marginTop: 22 }} />
+        {phase === "scan" ? <TextButton title="Stop" onPress={stop} style={{ marginTop: 6 }} /> : null}
+      </ScrollView>
+    </View>
   );
 }

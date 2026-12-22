@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Line, Path, Rect, Text as SvgText } from "react-native-svg";
+import Button from "./Button";
+import Icon from "./Icon";
 import KindIcon from "./KindIcon";
+import { TextButton } from "./ui";
 import { computeStats, fmtHours, hourLabel, WEEKDAYS, WEEKDAYS_LONG } from "../stats";
-import { colors, dateStr, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, UI_LOCALE, whereText } from "../theme";
+import { colors, dateStr, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, UI_LOCALE, unusualSettings, whereText } from "../theme";
 
 // Validated on the dark panel (see the data-viz palette check): one hue for every magnitude
 // chart, a fixed categorical order for the three crossing types.
@@ -26,7 +29,7 @@ function Columns({ series, width, height = 120, tickEvery = 1, tickLabel = (s) =
   return (
     <View>
       <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: "700", minHeight: 18 }}>{sel != null ? tip(series[sel]) : " "}</Text>
-      <Svg width={width} height={height}>
+      <Svg width={width} height={height} accessible accessibilityLabel={`Chart. ${tip(series[peak])}`}>
         <Line x1={0} x2={width} y1={top + plotH + 0.5} y2={top + plotH + 0.5} stroke={colors.line} strokeWidth={1} />
         {series.map((s, i) => {
           const h = s.value ? Math.max(2, (s.value / max) * plotH) : 0;
@@ -74,13 +77,11 @@ function Card({ title, sub, children, table }) {
     <View style={{ backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginBottom: 10 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{title}</Text>
+          <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{title}</Text>
           {sub ? <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 2 }}>{sub}</Text> : null}
         </View>
         {table ? (
-          <Pressable onPress={() => setAsTable(!asTable)} hitSlop={10}>
-            <Text style={{ color: colors.accent2, fontSize: 12.5 }}>{asTable ? "Chart" : "Table"}</Text>
-          </Pressable>
+          <TextButton title={asTable ? "Chart" : "Table"} accessibilityLabel={`${title}: show as ${asTable ? "a chart" : "a table"}`} onPress={() => setAsTable(!asTable)} style={{ marginTop: -14, marginBottom: -10, marginRight: -6 }} />
         ) : null}
       </View>
       <View style={{ marginTop: 8 }}>
@@ -104,6 +105,7 @@ function Tile({ label, value, sub, onPress }) {
     <Pressable
       onPress={onPress}
       disabled={!onPress}
+      accessibilityRole={onPress ? "button" : undefined}
       style={{ flexBasis: "48%", flexGrow: 1, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 12 }}
     >
       <Text style={{ color: colors.muted, fontSize: 12.5 }}>{label}</Text>
@@ -115,7 +117,7 @@ function Tile({ label, value, sub, onPress }) {
 
 function HBar({ label, n, max, onPress }) {
   return (
-    <Pressable onPress={onPress} style={{ paddingVertical: 6 }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${n}. Show on the map`} style={{ minHeight: 48, justifyContent: "center" }}>
       <Text style={{ color: colors.text, fontSize: 13 }} numberOfLines={1}>
         {label}
       </Text>
@@ -128,19 +130,24 @@ function HBar({ label, n, max, onPress }) {
 }
 
 /** The summary a result opens on. Callbacks drill into the map & list. */
-export default function StatsDashboard({ events, check, onEvent, onPlace, onCity, onKind, onShowMap, onLegend, bottomInset }) {
+export default function StatsDashboard({ events, check, onEvent, onPlace, onCity, onKind, onShowMap, onLegend, onWider, bottomInset }) {
   const st = useMemo(() => computeStats(events), [events]);
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, 720) - 28 - 30; // screen padding + card padding
 
   if (!st) {
     return (
-      <View style={{ alignItems: "center", padding: 40 }}>
-        <Text style={{ color: colors.text, fontSize: 64, fontWeight: "800" }}>0</Text>
-        <Text style={{ color: colors.muted, textAlign: "center", marginTop: 8 }}>
-          Your paths didn't cross within {check.radius_m} m and {check.window_min} min.
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 28, paddingBottom: bottomInset + 24, maxWidth: 720, width: "100%", alignSelf: "center" }}>
+        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 24, fontWeight: "800", lineHeight: 30 }}>
+          {check.no_overlap ? "Your timelines don't cover any of the same dates" : "Your paths didn't cross"}
         </Text>
-      </View>
+        <Text style={{ color: colors.muted, fontSize: 15, marginTop: 10, lineHeight: 22 }}>
+          {check.no_overlap
+            ? "So there was nothing to compare. If either of you has a timeline from other dates, add it and check again."
+            : `You were never within ${check.radius_m} m of each other in the same ${check.window_min} minutes. Times with nothing recorded, and your home and work areas, are left out.`}
+        </Text>
+        {onWider ? <Button title={check.no_overlap ? "Check again" : "Try a wider search"} onPress={onWider} style={{ marginTop: 22 }} /> : null}
+      </ScrollView>
     );
   }
 
@@ -158,7 +165,8 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
           time{st.count === 1 ? "" : "s"} your paths crossed with @{check.other}
         </Text>
         <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>
-          {dateStr(st.first.t0)} – {dateStr(st.last.t0)} · within {check.radius_m} m and {check.window_min} min
+          {dateStr(st.first.t0)} – {dateStr(st.last.t0)}
+            {unusualSettings(check)}
         </Text>
       </View>
 
@@ -166,8 +174,8 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
         <Tile
           label="Days you crossed"
           value={st.days.toLocaleString(UI_LOCALE)}
-          sub={st.days > 1 ? `busiest: ${st.busiest.n} on ${dateStr(st.busiest.day.t0)}` : ""}
-          onPress={st.days > 1 ? () => onEvent(st.busiest.day.i) : null}
+          sub={st.busiest.n > 1 && st.days > 1 ? `busiest: ${st.busiest.n} on ${dateStr(st.busiest.day.t0)}` : ""}
+          onPress={st.busiest.n > 1 && st.days > 1 ? () => onEvent(st.busiest.day.i) : null}
         />
         <Tile
           label="Time together"
@@ -179,7 +187,7 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
           value={st.nPlaces.toLocaleString(UI_LOCALE)}
           sub={st.nCities > 1 ? `in ${st.nCities} cities` : st.cities.length ? `in ${st.cities[0][0]}` : ""}
         />
-        <Tile label="Longest" value={fmtHours(st.longest.duration_min)} sub={`${dateStr(st.longest.t0)} · tap to see`} onPress={() => onEvent(st.longest.i)} />
+        <Tile label="Longest" value={fmtHours(st.longest.duration_min)} sub={dateStr(st.longest.t0)} onPress={() => onEvent(st.longest.i)} />
       </View>
 
       <Card title="By type">
@@ -189,7 +197,13 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
           ))}
         </View>
         {kinds.map((k) => (
-          <Pressable key={k} onPress={() => onKind(k)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 }}>
+          <Pressable
+            key={k}
+            onPress={() => onKind(k)}
+            accessibilityRole="button"
+            accessibilityLabel={`${KIND_LABEL[k][1]}, ${st.kinds[k]}. Show on the map`}
+            style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
+          >
             <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: KIND_COLOR[k] }} />
             <KindIcon kind={k} size={16} color={colors.muted} />
             <Text style={{ color: colors.text, flex: 1 }}>{KIND_LABEL[k][1]}</Text>
@@ -197,12 +211,7 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
             <Text style={{ color: colors.muted, width: 40, textAlign: "right" }}>{Math.round((st.kinds[k] / st.count) * 100)}%</Text>
           </Pressable>
         ))}
-        <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 6 }}>
-          Tap a type to see just those on the map.{" "}
-          <Text style={{ color: colors.accent2 }} onPress={onLegend}>
-            What do they mean?
-          </Text>
-        </Text>
+        <TextButton title="What do the types mean?" onPress={onLegend} align="left" style={{ alignSelf: "flex-start", marginLeft: -8, marginBottom: -10 }} />
       </Card>
 
       {st.places.length ? (
@@ -258,6 +267,7 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
           <Pressable
             key={label}
             onPress={() => onEvent(e.i)}
+            accessibilityRole="button"
             style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line }}
           >
             <Text style={{ color: colors.muted, fontSize: 12.5, width: 84 }}>{label}</Text>
@@ -270,14 +280,12 @@ export default function StatsDashboard({ events, check, onEvent, onPlace, onCity
                 {extra ? ` · ${extra}` : ""}
               </Text>
             </View>
-            <Text style={{ color: colors.muted }}>›</Text>
+            <Icon name="right" size={18} color={colors.muted} />
           </Pressable>
         ))}
       </Card>
 
-      <Pressable onPress={onShowMap} style={{ backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 6 }}>
-        <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: 15 }}>See all {st.count} on the map →</Text>
-      </Pressable>
+      <Button title={`See all ${st.count} on the map`} onPress={onShowMap} style={{ marginTop: 6 }} />
     </ScrollView>
   );
 }

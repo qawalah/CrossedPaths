@@ -26,7 +26,10 @@ Main features:
 - **Place names offline** from GeoNames, in English and Arabic. Places far from any town are
   named like "91 km SE of Rumāḩ", and the coordinates are shown when no name is found. Street
   names come from OpenStreetMap, only when the user taps "Show street name".
-- **Connecting:** by username request, or in person with a QR code, an invite link
+- **Three tabs on both clients:** People (home: one card per person with the next step, and
+  "Waiting for your answer" on top), My timeline (add, manage and look through your own), Settings.
+- **Connecting:** a username request also proposes the check, so one request and one answer give a
+  result. Connections can be made by username, or in person with a QR code, an invite link
   (`crosspaths://pair/CODE`) or shaking both phones. Connecting in person connects *and* runs the
   check in one step.
 - **My Timeline:** browse your own upload by year, month and day on a map, with replay, and
@@ -63,7 +66,7 @@ Main features:
 - `applicationId` / namespace: `com.example.crosspaths`. **This must change before Play**: Play
   rejects `com.example.*`. The suggested name is `com.abu.crosspaths`. Changing it makes it a new
   app for anyone with the sideloaded version, so they'll need to install it fresh.
-- `versionCode` **9**, `versionName` **1.7.0** (in `mobile/app.json` and
+- `versionCode` **10**, `versionName` **1.8.0** (in `mobile/app.json` and
   `mobile/android/app/build.gradle`). `package.json` still says 1.0.0; ignore it.
 - **Signing:** there's no own key yet. Release builds are signed with React Native's stock
   **debug keystore** (`android/app/debug.keystore`, alias `androiddebugkey`; deliberately not in
@@ -76,7 +79,7 @@ Main features:
 planned), `buildNumber` 4. Waiting on the owner's Apple Developer enrollment; plan was EAS build
 and then TestFlight. `eas.json` exists, but there's no EAS `projectId` yet.
 
-**Server:** version in `server/VERSION`, currently **0.12.0**, reported at `GET /api/config`.
+**Server:** version in `server/VERSION`, currently **0.13.0**, reported at `GET /api/config`.
 Entry point `server/wsgi.py` → `server.app:create_app()`. Run by gunicorn: 1 worker, 8 threads,
 port 8787.
 
@@ -96,7 +99,7 @@ docker compose up -d --build        # first time, or when requirements.txt / Doc
 So **most updates are "copy those four in, restart the container"**, with no rebuild. Never touch
 `./data`.
 
-Tests (55 passing), from `server/`:
+Tests (114 passing), from `server/`:
 ```bash
 pip install -r requirements.txt pytest
 python -m pytest -q
@@ -132,7 +135,7 @@ cd android
   `npx expo prebuild --platform android` should reproduce it. Last time it wiped
   `local.properties`, and a later `packagingOptions` block overrode legacy packaging; that's why
   the plugin and the gradle property both exist.
-- **First run:** the app asks for the server address (Account → Server addresses).
+- **First run:** the app asks for the server address (later: Settings → Server addresses).
   `extra.apiUrl` in `app.json` is only a placeholder.
 
 ## Where data lives, external services, ports
@@ -266,6 +269,21 @@ route files then. Separate workouts close together in place (within 200 m and 6 
   sent to a different server.
 - Home is preferred whenever it answers. After a failure the app re-checks and retries
   **once**, but a POST that *timed out* is never resent (it may have reached the server).
+
+**Asking and answering (both clients)**
+- `POST /api/connections` can carry the asker's timeline and settings; accepting with your own
+  timeline is the second consent and starts the check. Accepting *without* one only connects: the
+  check then waits for a separate, explicit yes. Old app versions use the separate steps, which
+  still work.
+- Both clients poll `/api/sync?rev=…`, which answers "unchanged" cheaply.
+- Distance, time and dates are folded under "Options". Most people never need them; keep them there.
+
+**Web UI** (`static/index.html`)
+- Polling must never rebuild what someone is using: `refreshSoft()` skips open sheets and uploads.
+- Sheets are real dialogs (`openSheet`/`closeSheet`): focus moves in and back, Escape and the
+  browser's Back button close them. Buttons run through `ACTIONS`, which blocks double taps.
+- Leaving My timeline must call `stopTimelineViewer()`, or the map is blank on the next visit.
+- `.env` doesn't set `SECRET_KEY`/`DATA_KEY` through compose, on purpose (see `docker-compose.yml`).
 
 **Mobile UI**
 - **Theme:** `colors` in `src/theme.js` is one mutable object. A theme change rewrites it and

@@ -2,39 +2,79 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { Api } from "./api";
 
-/** Shared polling store for uploads / connections / checks, since the API has no WebSocket yet. */
-export function useAppData(enabled) {
-  const [uploads, setUploads] = useState([]);
-  const [connections, setConnections] = useState([]);
-  const [checks, setChecks] = useState([]);
-  const [loaded, setLoaded] = useState(false);
-  const busyRef = useRef(false);
+const EMPTY = { uploads: [], connections: [], checks: [], loaded: false, error: null };
+const POLL_BUSY_MS = 4000; // a check is running: the result should appear by itself
+const POLL_IDLE_MS = 10000;
 
-  const refresh = useCallback(async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    try {
-      const [u, c, k] = await Promise.all([Api.uploads(), Api.connections(), Api.checks()]);
-      setUploads(u);
-      setConnections(c);
-      setChecks(k);
-      setLoaded(true);
-    } finally {
-      busyRef.current = false;
-    }
+/** Shared polling store for uploads / connections / checks, since the API has no WebSocket yet.
+ *  `refresh()` never throws: a change that worked must not look failed because the reload after it
+ *  didn't. The problem is in `error` instead, and the tabs show it. */
+export function useAppData(enabled) {
+  const [st, setSt] = useState(EMPTY);
+  const inflight = useRef(null);
+  const session = useRef(0); // goes up on sign-in/out, so a late answer can't show the previous user's data
+  const rev = useRef(null);
+  const noSync = useRef(false); // the server is older than /api/sync
+
+  const load = useCallback(() => {
+    if (inflight.current) return inflight.current;
+    const mine = session.current;
+    const p = (async () => {
+      try {
+        let d = null;
+        if (!noSync.current) {
+          try {
+            d = await Api.sync(rev.current);
+          } catch (e) {
+            if (e.status !== 404 && e.status !== 405) throw e;
+            if (mine === session.current) noSync.current = true;
+          }
+        }
+        if (!d) {
+          const [uploads, connections, checks] = await Promise.all([Api.uploads(), Api.connections(), Api.checks()]);
+          d = { uploads, connections, checks };
+        }
+        if (mine !== session.current) return;
+        if (d.unchanged) return setSt((s) => (s.error ? { ...s, error: null } : s));
+        rev.current = d.rev || null;
+        setSt({ uploads: d.uploads, connections: d.connections, checks: d.checks, loaded: true, error: null });
+      } catch (e) {
+        if (mine === session.current) setSt((s) => (s.error === e.message ? s : { ...s, error: e.message }));
+      } finally {
+        if (inflight.current === p) inflight.current = null;
+      }
+    })();
+    inflight.current = p;
+    return p;
   }, []);
 
+  /** Reload now. A poll already under way may have started before your change, so wait for it and ask again. */
+  const refresh = useCallback(async () => {
+    if (inflight.current) await inflight.current;
+    await load();
+  }, [load]);
+
+  const busy = st.checks.some((c) => c.status === "running");
   useEffect(() => {
     if (!enabled) return;
-    refresh().catch(() => {});
-    const id = setInterval(() => {
-      if (AppState.currentState === "active") refresh().catch(() => {});
-    }, 4000);
-    return () => clearInterval(id);
-  }, [enabled, refresh]);
+    load();
+    return () => {
+      session.current++;
+      inflight.current = null;
+      rev.current = null;
+      noSync.current = false;
+      setSt(EMPTY);
+    };
+  }, [enabled, load]);
+  useEffect(() => {
+    if (!enabled) return;
+    const id = setInterval(() => AppState.currentState === "active" && load(), busy ? POLL_BUSY_MS : POLL_IDLE_MS);
+    const sub = AppState.addEventListener("change", (s) => s === "active" && load());
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
+  }, [enabled, busy, load]);
 
-  const pendingForMe = checks.filter((c) => c.status === "awaiting_consent" && !c.my_consent).length +
-    connections.filter((c) => c.direction === "incoming" && c.status === "pending").length;
-
-  return { uploads, connections, checks, loaded, refresh, pendingForMe };
+  return { ...st, refresh };
 }

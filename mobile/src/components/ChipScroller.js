@@ -1,14 +1,15 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { colors } from "../theme";
+import Icon from "./Icon";
 
 /** One line of chips that scrolls sideways. When there's more off either edge, that edge fades
- *  out and shows an arrow button that scrolls the row along. `selected` (child index) starts in view. */
+ *  out and shows an arrow button that scrolls the row along. `selected` (child index) is kept in view. */
 export default function ChipScroller({ children, selected, bg }) {
   const ref = useRef(null);
   const xs = useRef([]);
-  const scrolledToSel = useRef(false);
+  const shownSel = useRef(null); // the selection last scrolled to, so your own scrolling is left alone
   const [w, setW] = useState(0);
   const [cw, setCw] = useState(0);
   const [x, setX] = useState(0);
@@ -18,12 +19,14 @@ export default function ChipScroller({ children, selected, bg }) {
   const fadeTo = bg || colors.panel;
 
   function maybeShowSelected() {
-    if (scrolledToSel.current || !w || selected == null || selected <= 0) return;
+    if (shownSel.current === selected || !w || !cw || selected == null || selected < 0) return;
     const sx = xs.current[selected];
     if (sx == null) return;
-    scrolledToSel.current = true;
-    ref.current && ref.current.scrollTo({ x: Math.max(0, sx - w / 2 + 40), animated: false });
+    const first = shownSel.current == null;
+    shownSel.current = selected;
+    ref.current && ref.current.scrollTo({ x: Math.max(0, sx - w / 2 + 40), animated: !first });
   }
+  useEffect(maybeShowSelected, [w, cw, selected]);
 
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -74,7 +77,8 @@ function Edge({ side, bg, onPress }) {
       </Svg>
       <Pressable
         onPress={onPress}
-        hitSlop={8}
+        hitSlop={10}
+        accessibilityRole="button"
         accessibilityLabel={left ? "Scroll left" : "Scroll right"}
         style={{
           width: 30,
@@ -92,9 +96,7 @@ function Edge({ side, bg, onPress }) {
           shadowOffset: { width: 0, height: 1 },
         }}
       >
-        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d={left ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
-        </Svg>
+        <Icon name={left ? "left" : "right"} size={16} strokeWidth={2.2} />
       </Pressable>
     </View>
   );

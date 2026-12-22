@@ -1,26 +1,29 @@
-import React from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Api } from "../api";
+import { useAuth } from "../auth";
 import Button from "../components/Button";
 import Card from "../components/Card";
+import Icon from "../components/Icon";
 import Pill from "../components/Pill";
 import { useToast } from "../components/Toast";
 import { confirm } from "../components/confirm";
-import { Api } from "../api";
-import { useAuth } from "../auth";
-import { colors, dateStr, hoursLeft, keepPhrase, trustLabel } from "../theme";
+import { Loading, OfflineNotice, ScreenTitle, TextButton, usePull } from "../components/ui";
+import { colors, dateSpan, deletedIn, keepPhrase, sourceName, trustLabel } from "../theme";
 
 export default function TimelineScreen({ data, navigation }) {
-  const { uploads, refresh, cfg } = data;
+  const { uploads, loaded, refresh, cfg } = data;
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const pull = usePull(refresh);
+  const keep = user && user.upload_keep_hours != null ? user.upload_keep_hours : cfg.upload_ttl_hours;
 
   async function removeZone(upload, i) {
-    if (!(await confirm("Include this area?", "Crossings inside it will no longer be hidden from future checks.", "Include"))) return;
-    const zones = upload.zones.filter((_, idx) => idx !== i);
+    if (!(await confirm("Stop hiding this area?", "New checks can then include times you were both here.", "Stop hiding"))) return;
     try {
-      await Api.putZones(upload.id, zones);
+      await Api.putZones(upload.id, upload.zones.filter((_, idx) => idx !== i));
       await refresh();
     } catch (e) {
       toast(e.message, true);
@@ -28,57 +31,41 @@ export default function TimelineScreen({ data, navigation }) {
   }
 
   async function deleteUpload(id) {
-    if (!(await confirm("Delete this timeline?", "It's removed from the server now. Checks already finished keep their results."))) return;
+    if (!(await confirm("Delete this timeline?", "It's removed from the server now. Finished checks keep their results."))) return;
     try {
       await Api.deleteUpload(id);
-      await refresh();
       toast("Timeline deleted");
+      await refresh();
     } catch (e) {
       toast(e.message, true);
     }
   }
 
   return (
-    <FlatList
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: 100 }}
-      data={uploads}
-      keyExtractor={(u) => u.id}
-      ListHeaderComponent={
-        <View>
-          <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800" }}>Your timeline</Text>
-          <Text style={{ color: colors.muted, marginTop: 6, marginBottom: 16, lineHeight: 20 }}>
-            Add your location history. It stays private and is{" "}
-            {keepPhrase(user && user.upload_keep_hours != null ? user.upload_keep_hours : cfg.upload_ttl_hours)} (change this on the Account tab).
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: 40 }} refreshControl={pull}>
+      <ScreenTitle sub={cfg.upload_ttl_hours == null && !user ? null : `Only you can see it. It's ${keepPhrase(keep)}.`}>My timeline</ScreenTitle>
+      <OfflineNotice data={data} />
+      {!loaded ? (
+        data.error ? null : <Loading />
+      ) : (
+        <>
+          {uploads.map((u) => (
+            <UploadCard
+              key={u.id}
+              upload={u}
+              onRemoveZone={removeZone}
+              onDelete={() => deleteUpload(u.id)}
+              onView={() => navigation.navigate("MyTimeline", { uploadId: u.id, uploadLabel: dateSpan(u) })}
+            />
+          ))}
+          <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "700", fontSize: 16, marginTop: uploads.length ? 22 : 4, marginBottom: 4 }}>
+            {uploads.length ? "Add another" : "Add your timeline"}
           </Text>
-          <View style={{ flexDirection: "row", gap: 10, marginBottom: 6 }}>
-            <AddOption
-              icon="📂"
-              title="Import a timeline"
-              text="Google Maps, Strava, Apple Health, Samsung Health, Garmin, Swarm, GPX, CSV…"
-              onPress={() => navigation.navigate("Import")}
-            />
-            <AddOption
-              icon="📷"
-              title="Scan my photos"
-              text="Build one from the place and time saved in your photos."
-              onPress={() => navigation.navigate("PhotoScan")}
-            />
-          </View>
-        </View>
-      }
-      ListEmptyComponent={
-        <Text style={{ color: colors.muted, textAlign: "center", marginTop: 30 }}>No timeline uploaded yet.</Text>
-      }
-      renderItem={({ item }) => (
-        <UploadCard
-          upload={item}
-          onRemoveZone={removeZone}
-          onDelete={deleteUpload}
-          onView={() => navigation.navigate("MyTimeline", { uploadId: item.id, uploadLabel: `${dateStr(item.from)} → ${dateStr(item.to)}` })}
-        />
+          <AddOption icon="folder" title="Use a file" text="From Google Maps, Strava, Apple Health, Samsung Health, Garmin, Swarm and others" onPress={() => navigation.navigate("Import")} />
+          <AddOption icon="camera" title="Use my photos" text="From the place and time saved in your photos" onPress={() => navigation.navigate("PhotoScan")} />
+        </>
       )}
-    />
+    </ScrollView>
   );
 }
 
@@ -86,77 +73,79 @@ function AddOption({ icon, title, text, onPress }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${text}`}
       style={({ pressed }) => ({
-        flex: 1,
-        backgroundColor: colors.panel,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        backgroundColor: pressed ? colors.panel2 : colors.panel,
         borderWidth: 1,
-        borderColor: pressed ? colors.accent : colors.line,
+        borderColor: colors.line,
         borderRadius: 16,
         padding: 14,
-        transform: [{ scale: pressed ? 0.98 : 1 }],
+        marginVertical: 5,
       })}
     >
-      <Text style={{ fontSize: 24 }}>{icon}</Text>
-      <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, marginTop: 6 }}>{title}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 17 }}>{text}</Text>
+      <Icon name={icon} size={26} color={colors.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15.5 }}>{title}</Text>
+        <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2, lineHeight: 18 }}>{text}</Text>
+      </View>
+      <Icon name="right" size={18} color={colors.muted} />
     </Pressable>
   );
 }
 
 function UploadCard({ upload, onRemoveZone, onDelete, onView }) {
   const t = upload.trust;
+  const [showZones, setShowZones] = useState(false);
+  const n = upload.zones.length;
   return (
     <Card>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <View style={{ flex: 1, marginRight: 10 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
-            {dateStr(upload.from)} → {dateStr(upload.to)}
-          </Text>
-          <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 3 }}>
-            {upload.points.toLocaleString()} points · {upload.format} · {hoursLeft(upload.expires_at)}
-          </Text>
-        </View>
-        <Pill label={trustLabel(t.level)} level={t.level} />
-      </View>
-      <Button title="🗺️ View on map" variant="ghost" onPress={onView} style={{ marginTop: 10 }} />
-      {t.level !== "high" && t.reasons.length ? (
-        <View style={{ marginTop: 8 }}>
+      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{dateSpan(upload)}</Text>
+      <Text style={{ color: colors.muted, fontSize: 13.5, marginTop: 3 }}>
+        {sourceName(upload)} · {deletedIn(upload.expires_at)}
+      </Text>
+      {t.level !== "high" ? (
+        <View style={{ marginTop: 10, gap: 4 }}>
+          <Pill label={trustLabel(t.level)} level={t.level} />
           {t.reasons.map((r, i) => (
-            <Text key={i} style={{ color: colors.muted, fontSize: 12.5 }}>
-              • {r}
+            <Text key={i} style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>
+              {r}
             </Text>
           ))}
         </View>
       ) : null}
-      {upload.zones.length ? (
-        <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 }}>
-          <Text style={{ color: colors.muted, fontSize: 12.5, marginBottom: 4 }}>
-            Home &amp; work areas hidden from results ({upload.zones.length})
+      <Button title="View on map" variant="ghost" onPress={onView} style={{ marginTop: 12 }} />
+      {n ? (
+        <Pressable
+          onPress={() => setShowZones(!showZones)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showZones }}
+          style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}
+        >
+          <Text style={{ color: colors.text, fontSize: 14, flex: 1 }}>
+            {n} hidden area{n === 1 ? "" : "s"} <Text style={{ color: colors.muted }}>(home and work)</Text>
           </Text>
-          {upload.zones.map((z, i) => (
-            <View
-              key={i}
-              style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 4 }}
-            >
-              <Text style={{ color: colors.muted, fontSize: 12.5 }}>
-                Area {i + 1} · {z.lat.toFixed(3)}, {z.lon.toFixed(3)} · {Math.round(z.radius_m)} m
-              </Text>
-              <Text
-                onPress={() => onRemoveZone(upload, i)}
-                style={{ color: colors.accent2, fontSize: 12.5 }}
-              >
-                Remove
-              </Text>
-            </View>
-          ))}
+          <Icon name={showZones ? "up" : "down"} size={18} color={colors.muted} />
+        </Pressable>
+      ) : null}
+      {showZones ? (
+        <View>
+          <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>Crossings in these areas are never shown to anyone.</Text>
+          {upload.zones.map((z, i) => {
+            const name = z.place || `Area ${i + 1}`;
+            return (
+              <View key={i} style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text style={{ color: colors.text, fontSize: 14, flex: 1 }}>{name}</Text>
+                <TextButton title="Stop hiding" accessibilityLabel={`Stop hiding ${name}`} onPress={() => onRemoveZone(upload, i)} />
+              </View>
+            );
+          })}
         </View>
       ) : null}
-      <Text
-        onPress={() => onDelete(upload.id)}
-        style={{ color: colors.bad, fontSize: 13, marginTop: 12 }}
-      >
-        Delete now
-      </Text>
+      <TextButton title="Delete" accessibilityLabel={`Delete the timeline ${dateSpan(upload)}`} color={colors.bad} align="left" onPress={onDelete} style={{ alignSelf: "flex-start", marginLeft: -8, marginBottom: -10 }} />
     </Card>
   );
 }

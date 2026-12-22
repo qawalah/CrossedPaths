@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { MapView, Camera, ShapeSource, LineLayer, CircleLayer } from "@maplibre/maplibre-react-native";
 import Slider from "@react-native-community/slider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Button from "../components/Button";
+import ChipScroller from "../components/ChipScroller";
+import Icon from "../components/Icon";
 import { useToast } from "../components/Toast";
+import { Chip, Field, IconButton, Loading, ModalHeader, Notice, TextButton } from "../components/ui";
 import { useAuth } from "../auth";
 import { Api } from "../api";
 import { boundsOf, positionAt, segmentsFeature, segmentsUntil } from "../geo";
@@ -13,25 +17,6 @@ const EMPTY_FC = { type: "FeatureCollection", features: [] };
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad2 = (n) => String(n).padStart(2, "0");
-
-function Chip({ label, selected, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        paddingHorizontal: 13,
-        paddingVertical: 7,
-        borderRadius: 99,
-        marginRight: 8,
-        backgroundColor: selected ? colors.accent : colors.panel2,
-        borderWidth: 1,
-        borderColor: selected ? colors.accent : colors.line,
-      }}
-    >
-      <Text style={{ color: selected ? colors.onAccent : colors.text, fontWeight: "700", fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 export default function MyTimelineScreen({ route, navigation }) {
   const { uploadId, uploadLabel } = route.params;
@@ -91,21 +76,36 @@ export default function MyTimelineScreen({ route, navigation }) {
     [uploadId]
   );
 
+  // Every day with something recorded, oldest first, for the previous/next buttons.
+  const days = useMemo(
+    () => (summary ? summary.years.flatMap((y) => y.months.flatMap((m) => m.days.map((d) => ({ year: y.year, month: m.month, day: d.day })))) : []),
+    [summary]
+  );
+  const at = loadedDate ? days.findIndex((d) => d.year === loadedDate.year && d.month === loadedDate.month && d.day === loadedDate.day) : -1;
+  const openDay = (d) => d && loadDay(d.year, d.month, d.day);
+  /** Choosing a year or a month opens its latest day, so the map always matches the chips. */
+  function openLatest(y, m) {
+    const months = summary.years.find((x) => x.year === y).months;
+    const month = months.find((x) => x.month === m) || months[months.length - 1];
+    loadDay(y, month.month, month.days[month.days.length - 1].day);
+  }
+
+  const loadSummary = useCallback(async () => {
+    setLoadErr(null);
+    try {
+      const s = await Api.uploadSummary(uploadId, tzOffsetMin());
+      setSummary(s);
+      if (!s.years || !s.years.length) return;
+      const ly = s.years[s.years.length - 1];
+      const lm = ly.months[ly.months.length - 1];
+      loadDay(ly.year, lm.month, lm.days[lm.days.length - 1].day);
+    } catch (e) {
+      setLoadErr(e.message);
+    }
+  }, [uploadId, loadDay]);
   useEffect(() => {
-    (async () => {
-      try {
-        const s = await Api.uploadSummary(uploadId, tzOffsetMin());
-        setSummary(s);
-        if (!s.years || !s.years.length) return;
-        const ly = s.years[s.years.length - 1];
-        const lm = ly.months[ly.months.length - 1];
-        const ld = lm.days[lm.days.length - 1];
-        loadDay(ly.year, lm.month, ld.day);
-      } catch (e) {
-        setLoadErr(e.message);
-      }
-    })();
-  }, [uploadId]);
+    loadSummary();
+  }, [loadSummary]);
 
   useEffect(() => {
     if (pendingScrubTime == null || !dayPts.length) return;
@@ -199,30 +199,22 @@ export default function MyTimelineScreen({ route, navigation }) {
     loadDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
   }
 
-  if (loadErr) {
+  const header = <ModalHeader back title="My timeline" sub={uploadLabel} onClose={() => navigation.goBack()} />;
+  if (loadErr || !summary || !summary.years.length) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
-        <Text style={{ color: colors.muted, textAlign: "center" }}>{loadErr}</Text>
-        <Pressable onPress={() => navigation.goBack()} style={{ marginTop: 18, padding: 10 }}>
-          <Text style={{ color: colors.accent, fontWeight: "700" }}>← Back</Text>
-        </Pressable>
-      </View>
-    );
-  }
-  if (!summary) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
-  }
-  if (!summary.years.length) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24, paddingTop: insets.top + 24 }}>
-        <Pressable onPress={() => navigation.goBack()} style={{ marginBottom: 16 }}>
-          <Text style={{ color: colors.text, fontSize: 18 }}>← Back</Text>
-        </Pressable>
-        <Text style={{ color: colors.muted, textAlign: "center", marginTop: 20 }}>This timeline has no points to show.</Text>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        {header}
+        <View style={{ padding: 16 }}>
+          {loadErr ? (
+            <Notice kind="bad" action="Try again" onAction={loadSummary}>
+              {loadErr}
+            </Notice>
+          ) : !summary ? (
+            <Loading />
+          ) : (
+            <Text style={{ color: colors.muted, textAlign: "center", marginTop: 20 }}>There's nothing to show in this timeline.</Text>
+          )}
+        </View>
       </View>
     );
   }
@@ -232,59 +224,38 @@ export default function MyTimelineScreen({ route, navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", padding: 12, paddingTop: insets.top + 12, gap: 10 }}>
-        <Pressable onPress={() => navigation.goBack()} style={{ padding: 6 }}>
-          <Text style={{ color: colors.text, fontSize: 18 }}>←</Text>
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>My timeline</Text>
-          {uploadLabel ? <Text style={{ color: colors.muted, fontSize: 12 }}>{uploadLabel}</Text> : null}
-        </View>
-      </View>
-
-      <FlatList
-        scrollEnabled={!scrollLock}
-        data={[]}
-        keyExtractor={() => "x"}
-        renderItem={null}
-        ListHeaderComponent={
-          <View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingLeft: 12, marginBottom: 8 }}>
-              {summary.years.map((y) => (
-                <Chip
-                  key={y.year}
-                  label={String(y.year)}
-                  selected={y.year === expandedYear}
-                  onPress={() => {
-                    setExpandedYear(y.year);
-                    setExpandedMonth(y.months[y.months.length - 1].month);
-                  }}
-                />
-              ))}
-            </ScrollView>
-            {yearObj ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingLeft: 12, marginBottom: 8 }}>
-                {yearObj.months.map((m) => (
-                  <Chip
-                    key={m.month}
-                    label={MONTH_NAMES[m.month - 1]}
-                    selected={m.month === expandedMonth}
-                    onPress={() => setExpandedMonth(m.month)}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
-            {monthObj ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingLeft: 12, marginBottom: 12 }}>
-                {monthObj.days.map((d) => {
-                  const sel =
-                    loadedDate && loadedDate.year === expandedYear && loadedDate.month === expandedMonth && loadedDate.day === d.day;
-                  return (
-                    <Chip key={d.day} label={String(d.day)} selected={sel} onPress={() => loadDay(expandedYear, expandedMonth, d.day)} />
-                  );
-                })}
-              </ScrollView>
-            ) : null}
+      {header}
+      <ScrollView scrollEnabled={!scrollLock} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}>
+            <View style={{ paddingHorizontal: 12, gap: 8, marginBottom: 12 }}>
+              {summary.years.length > 1 ? (
+                <ChipScroller bg={colors.bg} selected={summary.years.indexOf(yearObj)}>
+                  {summary.years.map((y) => (
+                    <Chip key={y.year} label={String(y.year)} on={y.year === expandedYear} onPress={() => openLatest(y.year)} />
+                  ))}
+                </ChipScroller>
+              ) : null}
+              {/* The keys restart the scrolling when the row's contents change, so the chosen chip is in view. */}
+              {yearObj ? (
+                <ChipScroller key={`m${expandedYear}`} bg={colors.bg} selected={yearObj.months.indexOf(monthObj)}>
+                  {yearObj.months.map((m) => (
+                    <Chip key={m.month} label={MONTH_NAMES[m.month - 1]} on={m.month === expandedMonth} onPress={() => openLatest(expandedYear, m.month)} />
+                  ))}
+                </ChipScroller>
+              ) : null}
+              {monthObj ? (
+                <ChipScroller key={`d${expandedYear}-${expandedMonth}`} bg={colors.bg} selected={loadedDate ? monthObj.days.findIndex((d) => d.day === loadedDate.day) : 0}>
+                  {monthObj.days.map((d) => (
+                    <Chip
+                      key={d.day}
+                      label={String(d.day)}
+                      accessibilityLabel={`${d.day} ${MONTH_NAMES[expandedMonth - 1]}`}
+                      on={!!loadedDate && loadedDate.day === d.day}
+                      onPress={() => loadDay(expandedYear, expandedMonth, d.day)}
+                    />
+                  ))}
+                </ChipScroller>
+              ) : null}
+            </View>
 
             <View style={{ marginHorizontal: 12, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.line }}>
               <View
@@ -324,18 +295,21 @@ export default function MyTimelineScreen({ route, navigation }) {
                 ) : null}
               </View>
               <View style={{ backgroundColor: colors.panel, padding: 12 }}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>
-                    {dayPts.length ? `${dayLabel} · ${fmtTime(new Date((mePos ? mePos.t : tMin) * 1000))}` : dayLabel ? `${dayLabel} · no points recorded` : "Pick a day above"}
-                  </Text>
-                  {dayPts.length ? (
-                    <Pressable onPress={togglePlay}>
-                      <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 12 }}>{playing ? "❚❚ Pause" : "▶ Play"}</Text>
-                    </Pressable>
-                  ) : null}
+                <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: -8 }}>
+                  <IconButton icon="left" label="Previous day" disabled={at <= 0} onPress={() => openDay(days[at - 1])} />
+                  <View style={{ flex: 1, alignItems: "center" }}>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>{dayLabel}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 13, marginTop: 1 }}>
+                      {dayPts.length ? fmtTime(new Date((mePos ? mePos.t : tMin) * 1000)) : dayLoading ? "Loading…" : "Nothing recorded"}
+                    </Text>
+                  </View>
+                  {dayPts.length ? <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Replay the day"} color={colors.accent} onPress={togglePlay} /> : null}
+                  <IconButton icon="right" label="Next day" disabled={at < 0 || at >= days.length - 1} onPress={() => openDay(days[at + 1])} />
                 </View>
                 {dayPts.length ? (
                   <Slider
+                    accessibilityLabel="Time of day"
+                    style={{ height: 40 }}
                     minimumValue={0}
                     maximumValue={1}
                     value={scrub}
@@ -353,48 +327,46 @@ export default function MyTimelineScreen({ route, navigation }) {
             </View>
 
             <View style={{ margin: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 }}>
-              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, marginBottom: 4 }}>Have I been here?</Text>
-              <Text style={{ color: colors.muted, fontSize: 12.5, marginBottom: 10 }}>Search a place, or tap a point on the map above.</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <TextInput
+              <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "800", fontSize: 16, marginBottom: 10 }}>
+                Have I been here?
+              </Text>
+              <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+                <Field
+                  style={{ flex: 1 }}
+                  hint="Asks OpenStreetMap, which sees what you type."
+                  accessibilityLabel="Place name"
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Place name"
-                  placeholderTextColor={colors.muted}
+                  returnKeyType="search"
                   onSubmitEditing={runTextSearch}
-                  style={{ flex: 1, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.text }}
                 />
-                <Pressable
-                  onPress={runTextSearch}
-                  disabled={searching}
-                  style={{ paddingHorizontal: 14, justifyContent: "center", borderRadius: 10, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, opacity: searching ? 0.6 : 1 }}
-                >
-                  {searching ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={{ color: colors.text, fontWeight: "700" }}>Search</Text>}
-                </Pressable>
+                <Button title="Search" variant="ghost" onPress={runTextSearch} loading={searching} />
               </View>
-              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>Place search uses OpenStreetMap and sends your search text there.</Text>
-              <Pressable
+              <TextButton
+                title={pickMode ? "Now tap a place on the map above" : "Or pick a place on the map"}
                 onPress={() => setPickMode((v) => !v)}
-                style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: pickMode ? colors.accent : colors.panel2, borderWidth: 1, borderColor: pickMode ? colors.accent : colors.line, alignItems: "center" }}
-              >
-                <Text style={{ color: pickMode ? colors.onAccent : colors.text, fontWeight: "700", fontSize: 13 }}>
-                  {pickMode ? "Tap a point on the map above…" : "📍 Or tap a point on the map above"}
-                </Text>
-              </Pressable>
-              <Text style={{ color: colors.text, marginTop: 12, fontSize: 13 }}>
-                Search radius: <Text style={{ fontWeight: "800" }}>{radius} m</Text>
-              </Text>
-              <Slider
-                minimumValue={50}
-                maximumValue={1000}
-                step={25}
-                value={radius}
-                onValueChange={setRadius}
-                onSlidingComplete={(r) => pin && searchVisits(pin.lat, pin.lon, r)}
-                minimumTrackTintColor={colors.accent}
-                maximumTrackTintColor={colors.line}
-                thumbTintColor={colors.accent}
+                align="left"
+                style={{ alignSelf: "flex-start", marginLeft: -8, marginTop: 4 }}
               />
+              {pin ? (
+                <>
+                  <Text style={{ color: colors.text, fontSize: 14 }}>Within {radius} m</Text>
+                  <Slider
+                    accessibilityLabel={`Search within ${radius} metres`}
+                    style={{ height: 44 }}
+                    minimumValue={50}
+                    maximumValue={1000}
+                    step={25}
+                    value={radius}
+                    onValueChange={setRadius}
+                    onSlidingComplete={(r) => pin && searchVisits(pin.lat, pin.lon, r)}
+                    minimumTrackTintColor={colors.accent}
+                    maximumTrackTintColor={colors.line}
+                    thumbTintColor={colors.accent}
+                  />
+                </>
+              ) : null}
 
               {visitsLoading ? (
                 <ActivityIndicator color={colors.accent} style={{ marginTop: 10 }} />
@@ -409,6 +381,7 @@ export default function MyTimelineScreen({ route, navigation }) {
                         <Pressable
                           key={i}
                           onPress={() => openVisit(v)}
+                          accessibilityRole="button"
                           style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line }}
                         >
                           <View>
@@ -418,18 +391,16 @@ export default function MyTimelineScreen({ route, navigation }) {
                               {v.end !== v.start ? `–${fmtTime(e)}` : ""}
                             </Text>
                           </View>
-                          <Text style={{ color: colors.muted }}>›</Text>
+                          <Icon name="right" size={18} color={colors.muted} />
                         </Pressable>
                       );
                     })
                 ) : (
-                  <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 10 }}>No visits found there.</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 10 }}>You have no recorded visits there.</Text>
                 )
               ) : null}
             </View>
-          </View>
-        }
-      />
+      </ScrollView>
     </View>
   );
 }

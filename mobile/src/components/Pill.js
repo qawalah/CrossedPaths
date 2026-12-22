@@ -1,6 +1,6 @@
 import React from "react";
 import { Text, View } from "react-native";
-import { colors, pillColor } from "../theme";
+import { pillColor } from "../theme";
 
 export default function Pill({ label, level }) {
   const c = pillColor(level);

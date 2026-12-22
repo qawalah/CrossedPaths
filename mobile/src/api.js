@@ -7,7 +7,11 @@ import { AppState } from "react-native";
 // With "switch automatically" on, the app uses the main address when it answers and the
 // backup otherwise - checked at start-up, whenever the
 // app comes back to the foreground, and whenever a request can't reach the server.
-let HOME_URL = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.apiUrl) || "";
+const BUILT_IN = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.apiUrl) || "";
+// app.json ships with an example.com placeholder: that means "not set yet", so the app asks for the
+// address before showing a sign-in form that could never work.
+const isPlaceholder = (u) => /^https?:\/\/([^/]*\.)?example\.(com|org|net)\b/i.test(u || "");
+let HOME_URL = isPlaceholder(BUILT_IN) ? "" : BUILT_IN;
 let ALT_URL = "";
 let AUTO = true;
 let ACTIVE = HOME_URL;
@@ -20,6 +24,28 @@ const ACTIVE_KEY = "crosspaths_active_url";
 const INSTANCE_KEY = "crosspaths_instance";
 
 const clean = (u) => (u || "").trim().replace(/\/+$/, "");
+/** Add the scheme people leave out: https, or http for an address on the home network. */
+export function withScheme(u) {
+  const s = clean(u);
+  if (!s || /^https?:\/\//i.test(s)) return s;
+  const local = /^(localhost|10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^/:]+\.local\b)/i.test(s);
+  return (local ? "http://" : "https://") + s;
+}
+/** The server an invite belongs to: https://host/pair/CODE, or crosspaths://pair/CODE?server=https%3A%2F%2Fhost */
+export function serverFrom(text) {
+  const s = String(text || "").trim();
+  const web = s.match(/(https?:\/\/[^\s/]+)\/pair\/[A-Za-z0-9]{6,16}/i);
+  if (web) return web[1];
+  const q = s.match(/[?&]server=([^&\s#]+)/);
+  if (!q) return null;
+  try {
+    const u = decodeURIComponent(q[1]).match(/^https?:\/\/[^\s/]+/i);
+    return u ? u[0] : null;
+  } catch (e) {
+    return null;
+  }
+}
+export const hostOf = (u) => (u || "").replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 const listeners = new Set();
 /** Subscribe to address changes (e.g. switching to the backup address). Returns an unsubscribe function. */
 export function onServerChange(fn) {
@@ -45,7 +71,7 @@ function setActive(url) {
 export async function loadStoredApiUrl() {
   try {
     const [home, alt, auto, active, inst] = await Promise.all([URL_KEY, ALT_KEY, AUTO_KEY, ACTIVE_KEY, INSTANCE_KEY].map((k) => SecureStore.getItemAsync(k)));
-    if (home) HOME_URL = home;
+    if (home && !isPlaceholder(home)) HOME_URL = home;
     ALT_URL = alt || "";
     AUTO = auto !== "0";
     INSTANCE = inst || null;
@@ -78,14 +104,6 @@ export async function setServerAddresses({ home, alt, auto }) {
   listeners.forEach((fn) => fn(getServerState()));
   return resolveServer({ force: true });
 }
-// Kept for older callers: just the main address.
-export async function setApiUrl(url) {
-  return setServerAddresses({ home: url, alt: ALT_URL, auto: AUTO });
-}
-export function getApiUrl() {
-  return ACTIVE;
-}
-
 const PROBE_MS = 2500;
 /** GET /api/config at one address. Resolves to {cfg, ms} or {error}. Never throws. */
 export async function probeServer(base, ms = PROBE_MS) {
@@ -198,10 +216,10 @@ const TIMEOUT_MS = 12000;
 const UPLOAD_TIMEOUT_MS = 180000;
 
 async function request(path, opts = {}, retried = false) {
-  const { method = "GET", body, form, auth = true } = opts;
+  const { method = "GET", body, form, auth = true, signal } = opts;
   if (resolving) await resolving.catch(() => {}); // an address check is running: use its answer
   const base = ACTIVE;
-  if (!base) throw new ApiError("Server address not set. Open Settings and enter your CrossPaths server URL.", 0);
+  if (!base) throw new ApiError("Enter your CrossPaths server's address first.", 0);
   const headers = {};
   if (auth) {
     const t = await getToken();
@@ -217,11 +235,14 @@ async function request(path, opts = {}, retried = false) {
   let res;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), form ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
+  const cancel = () => ctrl.abort(); // the user stopped it
+  if (signal) signal.addEventListener("abort", cancel);
   try {
     res = await fetch(base + path, { method, headers, body: payload, signal: ctrl.signal });
   } catch (e) {
     const timedOut = ctrl.signal.aborted;
     clearTimeout(timer);
+    if (signal && signal.aborted) throw new ApiError("Stopped", -1);
     // Unreachable: maybe the address we're on has gone down. Check the other address,
     // and try again there - except a change that may already have reached the server before it
     // timed out, which must not be sent twice.
@@ -240,6 +261,7 @@ async function request(path, opts = {}, retried = false) {
     );
   } finally {
     clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", cancel);
   }
   let json = null;
   try {
@@ -252,7 +274,7 @@ async function request(path, opts = {}, retried = false) {
     throw new ApiError("Your session has expired. Please sign in again.", 401);
   }
   if (!res.ok) {
-    throw new ApiError((json && json.error) || `Request failed (${res.status})`, res.status);
+    throw new ApiError((json && json.error) || (res.status >= 500 ? "The server had a problem. Please try again in a moment." : "That didn't work. Please try again."), res.status);
   }
   return json;
 }
@@ -265,17 +287,20 @@ export const Api = {
   me: () => request("/api/me"),
   updateSettings: (patch) => request("/api/me/settings", { method: "PUT", body: patch }),
 
+  // Everything the tabs show in one request; {unchanged: true} when `rev` still matches. Servers
+  // before 0.13 don't have it (404): see useAppData.
+  sync: (rev) => request("/api/sync" + (rev ? `?rev=${encodeURIComponent(rev)}` : "")),
   uploads: () => request("/api/uploads"),
-  upload: (fileUri, fileName) => {
+  upload: (fileUri, fileName, signal) => {
     const form = new FormData();
     form.append("file", { uri: fileUri, name: fileName || "timeline.json", type: "application/json" });
-    return request("/api/uploads", { method: "POST", form });
+    return request("/api/uploads", { method: "POST", form, signal });
   },
   // Several files in one upload (GPX, FIT, zips…): the server combines them into one timeline.
-  uploadFiles: (files) => {
+  uploadFiles: (files, signal) => {
     const form = new FormData();
     files.forEach((f) => form.append("file", { uri: f.uri, name: f.name || "location-file", type: f.type || "application/octet-stream" }));
-    return request("/api/uploads", { method: "POST", form });
+    return request("/api/uploads", { method: "POST", form, signal });
   },
   deleteUpload: (id) => request(`/api/uploads/${id}`, { method: "DELETE" }),
   putZones: (id, zones) => request(`/api/uploads/${id}/zones`, { method: "PUT", body: { zones } }),
@@ -284,8 +309,9 @@ export const Api = {
   uploadVisits: (id, lat, lon, radiusM) => request(`/api/uploads/${id}/visits?lat=${lat}&lon=${lon}&radius_m=${radiusM}`),
 
   connections: () => request("/api/connections"),
-  requestConnection: (handle) => request("/api/connections", { method: "POST", body: { handle } }),
-  respondConnection: (id, action) => request(`/api/connections/${id}/respond`, { method: "POST", body: { action } }),
+  // With an upload_id this also proposes a check, which runs as soon as they agree.
+  requestConnection: (handle, check) => request("/api/connections", { method: "POST", body: { handle, ...check } }),
+  respondConnection: (id, action, check) => request(`/api/connections/${id}/respond`, { method: "POST", body: { action, ...check } }),
   removeConnection: (id) => request(`/api/connections/${id}`, { method: "DELETE" }),
 
   checks: () => request("/api/checks"),
@@ -305,5 +331,4 @@ export const Api = {
   shakeStatus: (id) => request(`/api/pair/shake/${id}`),
 
   registerDevice: (platform, pushToken) => request("/api/devices", { method: "POST", body: { platform, push_token: pushToken } }),
-  unregisterDevice: (pushToken) => request("/api/devices", { method: "DELETE", body: { push_token: pushToken } }),
 };

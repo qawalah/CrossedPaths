@@ -13,6 +13,7 @@ known issues and the decisions not to undo.
   Matching engine is the `crosspaths/` package
   (`parser.py` = Google formats, `importers.py` = every other file type, zips, multi-file uploads).
   Runs as one Docker container, port 8787.
+  Both clients have the same three tabs: People (home), My timeline, Settings.
 - `mobile/`: Expo SDK 51 / React Native 0.74 Android app. The prebuilt `android/` folder is
   committed. `ios/` exists but has never been built.
 - `store-listing/`: Play Store images and text. Not code.
@@ -23,7 +24,7 @@ Server (from `server/`):
 
 ```bash
 pip install -r requirements.txt pytest
-python -m pytest -q                  # 55 tests, no network (PLACE_NAMES=False)
+python -m pytest -q                  # 114 tests, no network (PLACE_NAMES=False)
 DATA_DIR=./data python -c "from server.app import create_app; create_app().run(port=8787)"
 ```
 

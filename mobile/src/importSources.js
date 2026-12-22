@@ -7,8 +7,8 @@ export const SOURCES = [
     name: "Google Maps",
     what: "Timeline export (.json)",
     steps: [
-      "On this phone open **Settings → Location → Location services → Timeline** (or in Google Maps: profile picture → **Your Timeline** → ⚙️) and choose **Export Timeline data**.",
-      "iPhone: Google Maps → profile picture → **Settings → Personal content → Export Timeline data**.",
+      "On this phone open **Settings → Location → Location services → Timeline** (or in Google Maps: profile picture → **Your Timeline** → the settings gear) and choose **Export Timeline data**.",
+      "On an iPhone: Google Maps → profile picture → **Settings → Personal content → Export Timeline data**.",
       "Menu names vary a little between versions. Pick the saved .json file below. Older Google Takeout files work too: Records.json, the Semantic Location History files, or the whole Takeout .zip.",
     ],
   },
@@ -17,7 +17,7 @@ export const SOURCES = [
     name: "Strava",
     what: "GPX / FIT / TCX",
     steps: [
-      "One activity: open it on strava.com → **⋯** → **Export GPX**.",
+      "One activity: open it on strava.com → the three dots → **Export GPX**.",
       "Everything: on strava.com go to **Settings → My Account → Download or Delete Your Account → Get Started → Request Your Archive**. Don't press anything else on that page. Strava emails you a link.",
       "Pick the .zip as it is. If it's over the size limit (photos make it big), unzip it and pick the files in the activities folder.",
     ],
@@ -38,7 +38,7 @@ export const SOURCES = [
     name: "Samsung Health",
     what: "Exercise routes",
     steps: [
-      "Open **Samsung Health** → ☰ or your profile → **Settings → Download personal data**.",
+      "Open **Samsung Health** → the menu or your profile → **Settings → Download personal data**.",
       "The files go to **My Files → Internal storage → Download → Samsung Health**. Long-press that folder → **Compress** to make a .zip.",
       "Pick the .zip. The routes are in the location_data.json files; everything else is skipped.",
     ],
@@ -48,7 +48,7 @@ export const SOURCES = [
     name: "Garmin",
     what: "FIT / GPX",
     steps: [
-      "One activity: Garmin Connect website → the activity → ⚙️ → **Export Original** (.fit in a .zip) or **Export to GPX**.",
+      "One activity: Garmin Connect website → the activity → the gear → **Export Original** (.fit in a .zip) or **Export to GPX**.",
       "Everything: Garmin account → **Data Management → Export Your Data**. Garmin emails you a .zip; pick it as it is.",
     ],
   },
@@ -57,7 +57,7 @@ export const SOURCES = [
     name: "Fitbit · Google Fit",
     what: "TCX",
     steps: [
-      "Fitbit: open a GPS exercise → **⋯** → **Export as TCX file** (one exercise at a time).",
+      "Fitbit: open a GPS exercise → the three dots → **Export as TCX file** (one exercise at a time).",
       "Google Fit: Google Takeout → choose only **Fit** → download, then pick the .zip. The activity .tcx files are read.",
       "Health Connect has no route export. Export from the app that recorded the workout instead (Strava, Samsung Health, Garmin…).",
     ],
@@ -79,7 +79,7 @@ export const SOURCES = [
     steps: [
       "Any app that exports GPX, KML/KMZ, GeoJSON or FIT works: OwnTracks, GPSLogger, Dawarich, Arc, Komoot, Wikiloc, Polarsteps, car and dashcam apps…",
       "CSV files need a **latitude**, a **longitude** and a **time** column (any common column name works).",
-      "Points without a time can't be compared, so planned routes without times are skipped.",
+      "Places without a time can't be compared, so planned routes without times are skipped.",
     ],
   },
 ];

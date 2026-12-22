@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, PanResponder, Pressable, ScrollView, SectionList, Text, View } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, SectionList, Text, View } from "react-native";
 import { MapView, Camera, ShapeSource, LineLayer, FillLayer, CircleLayer, HeatmapLayer } from "@maplibre/maplibre-react-native";
 import Slider from "@react-native-community/slider";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useToast } from "../components/Toast";
 import { activeFilterCount, applyFilters, FilterSheet, freshFilters, LegendSheet, SORTS } from "../components/ResultsFilter";
 import StatsDashboard from "../components/StatsDashboard";
+import Icon from "../components/Icon";
 import KindIcon from "../components/KindIcon";
+import { IconButton, ModalHeader, Notice, Segmented, TextButton } from "../components/ui";
 import { useAuth } from "../auth";
 import { Api } from "../api";
 import { boundsOf, circlePolygon, positionAt, segmentsFeature, segmentsUntil } from "../geo";
-import { colors, DEVICE_LOCALE, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, localDayKey, MAP_STYLE_FALLBACK, offsetText, whereText } from "../theme";
+import { colors, DEVICE_LOCALE, fmtDay, fmtTime, KIND_COLOR, KIND_LABEL, localDayKey, MAP_STYLE_FALLBACK, offsetText, unusualSettings, whereText } from "../theme";
 
 const PLAY_TICKS = 400; // a full replay takes ~20 s whatever the window length
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
@@ -24,15 +26,14 @@ const SELECT_FROM_Z = 9; // below this a tap zooms in instead of opening a cross
 
 // The results sheet: peek (just its header), half, or nearly the whole screen.
 const MID = 0.48, FULL = 0.9;
-const PEEK_H = 118; // grip + the two-line crossing header
+const PEEK_H = 124; // grip + the two-line crossing header
 const [S_MID, S_FULL] = [1, 2]; // 0 = peek
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-export default function ResultsScreen({ route, navigation }) {
+export default function ResultsScreen({ route, navigation, connections }) {
   const { checkId } = route.params;
   const insets = useSafeAreaInsets();
-  const toast = useToast();
   const { cfg } = useAuth();
   const cameraRef = useRef(null);
   const listRef = useRef(null);
@@ -40,6 +41,8 @@ export default function ResultsScreen({ route, navigation }) {
   const playTimer = useRef(null);
 
   const [check, setCheck] = useState(null);
+  const [loadErr, setLoadErr] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [windows, setWindows] = useState([]);
   const [legacy, setLegacy] = useState(false); // result saved before own paths were kept
   const [sel, setSel] = useState(-1); // index into events, -1 = the list of all crossings
@@ -57,6 +60,7 @@ export default function ResultsScreen({ route, navigation }) {
 
   useEffect(() => {
     let cancelled = false;
+    setLoadErr(null);
     (async () => {
       try {
         const [c, tr] = await Promise.all([Api.getCheck(checkId), Api.myTrack(checkId)]);
@@ -65,15 +69,14 @@ export default function ResultsScreen({ route, navigation }) {
         setWindows(tr.windows || []);
         setLegacy(!!tr.legacy);
       } catch (e) {
-        toast(e.message, true);
-        navigation.goBack();
+        if (!cancelled) setLoadErr(e.message);
       }
     })();
     return () => {
       cancelled = true;
       clearInterval(playTimer.current);
     };
-  }, [checkId]);
+  }, [checkId, attempt]);
 
   // ---------- the sheet ----------
   const [area, setArea] = useState({ w: 0, h: 0 }); // the map area under the header
@@ -156,6 +159,7 @@ export default function ResultsScreen({ route, navigation }) {
   );
   const view = useMemo(() => applyFilters(events, f, bounds), [events, f, bounds]);
   const nActive = activeFilterCount(f);
+  const showSummary = tab === "summary" || !events.length;
 
   // List: grouped by the user's local calendar day, except when sorted by length.
   const sections = useMemo(() => {
@@ -268,6 +272,20 @@ export default function ResultsScreen({ route, navigation }) {
     pendingScroll.current = from >= 0 ? from : null;
   }
 
+  // Android's Back goes back one step at a time: the crossing, then the map, then the screen.
+  const backStep = useRef(null);
+  backStep.current = showSummary || !check ? null : sel >= 0 ? showAll : () => setTab("summary");
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (!backStep.current) return false;
+        backStep.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, [])
+  );
+
   useEffect(() => {
     const i = pendingScroll.current;
     if (i == null || sel >= 0) return;
@@ -313,7 +331,7 @@ export default function ResultsScreen({ route, navigation }) {
   }
 
   async function lookupStreet(e) {
-    setStreet((s) => ({ ...s, [e.i]: "…" }));
+    setStreet((s) => ({ ...s, [e.i]: "Looking it up…" }));
     try {
       const lang = encodeURIComponent((DEVICE_LOCALE || "en").split("-")[0]);
       const res = await fetch(
@@ -372,51 +390,62 @@ export default function ResultsScreen({ route, navigation }) {
   if (!check) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={colors.accent} />
+        {loadErr ? (
+          <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+            <ModalHeader back title="Results" onClose={() => navigation.goBack()} />
+            <Notice kind="bad" action="Try again" onAction={() => setAttempt((n) => n + 1)} style={{ margin: 16 }}>
+              {loadErr}
+            </Notice>
+          </View>
+        ) : (
+          <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />
+        )}
       </View>
     );
   }
 
   const k = selEvent ? KIND_LABEL[selEvent.kind] || KIND_LABEL.same_place : null;
+  const conn = connections.find((c) => (check.connection_id ? c.id === check.connection_id : c.other === check.other));
+  // Didn't cross: offer the widest search, unless this already was it.
+  const canWiden = conn && conn.status === "accepted" && (check.no_overlap || check.radius_m < 300 || check.window_min < 60);
   const prev = selPos > 0 ? view[selPos - 1] : null;
   const next = selPos >= 0 && selPos < view.length - 1 ? view[selPos + 1] : null;
-  const showSummary = tab === "summary" || !events.length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <View style={{ flexDirection: "row", alignItems: "center", padding: 12, gap: 10 }}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={{ padding: 6 }}>
-          <Text style={{ color: colors.text, fontSize: 20 }}>←</Text>
-        </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingVertical: 6, gap: 4 }}>
+        <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} />
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }} numberOfLines={1}>
-            Paths crossed with @{check.other}
+          <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "800", fontSize: 17 }} numberOfLines={1}>
+            You and @{check.other}
           </Text>
-          <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
-            {events.length ? `${events.length} crossing${events.length === 1 ? "" : "s"}` : "No crossings"} · {check.radius_m} m · {check.window_min} min
+          <Text style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>
+            {events.length ? `Crossed ${events.length === 1 ? "once" : `${events.length} times`}` : "Didn't cross"}
+            {unusualSettings(check)}
           </Text>
         </View>
-        <SmallBtn label="?" onPress={() => setShowLegend(true)} />
+        {events.length ? <IconButton icon="help" label="What the types mean" color={colors.muted} onPress={() => setShowLegend(true)} /> : null}
       </View>
 
       {events.length ? (
-        <View style={{ flexDirection: "row", backgroundColor: colors.panel2, borderRadius: 12, padding: 3, marginHorizontal: 14, marginBottom: 8 }}>
-          {[
+        <Segmented
+          label="View"
+          options={[
             ["summary", "Summary"],
             ["map", "Map & list"],
-          ].map(([key, label]) => (
-            <Pressable
-              key={key}
-              onPress={() => {
-                if (key === "summary") stopPlay(); // don't keep re-rendering everything behind the summary
-                setTab(key);
-              }}
-              style={{ flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: "center", backgroundColor: tab === key ? colors.panel : "transparent" }}
-            >
-              <Text style={{ color: tab === key ? colors.text : colors.muted, fontWeight: "700" }}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
+          ]}
+          value={tab}
+          onChange={(key) => {
+            if (key === "summary") stopPlay(); // don't keep re-rendering everything behind the summary
+            setTab(key);
+          }}
+          style={{ marginHorizontal: 14, marginBottom: 8 }}
+        />
+      ) : null}
+      {check.their_trust === "low" ? (
+        <Notice kind="warn" style={{ marginHorizontal: 14, marginBottom: 8 }}>
+          @{check.other}'s timeline looks unusual and may have been edited or faked. Take these results with care.
+        </Notice>
       ) : null}
 
       {/* The map fills the whole area; the results sheet slides over it. */}
@@ -500,7 +529,7 @@ export default function ResultsScreen({ route, navigation }) {
         {/* Map controls, above the sheet */}
         {events.length && snap !== S_FULL ? (
           <View style={{ position: "absolute", top: 10, right: 10, alignItems: "flex-end", gap: 8 }}>
-            <MapBtn label="⤢" onPress={() => (selEvent ? frameEvent(selEvent, pts) : frameAll())} />
+            <IconButton filled icon="fit" label="Fit everything on the map" onPress={() => (selEvent ? frameEvent(selEvent, pts) : frameAll())} />
           </View>
         ) : null}
         {events.length && !selEvent && zoom < SELECT_FROM_Z && snap !== S_FULL ? (
@@ -535,22 +564,20 @@ export default function ResultsScreen({ route, navigation }) {
         >
           {/* Drag handle + header: always visible, even at "peek" */}
           <View {...pan.panHandlers} style={{ borderBottomWidth: 1, borderBottomColor: colors.line }}>
-            <Pressable onPress={tapGrip} hitSlop={8} style={{ alignItems: "center", paddingTop: 8, paddingBottom: 6 }}>
+            <Pressable onPress={tapGrip} hitSlop={12} accessibilityRole="button" accessibilityLabel={snap === S_FULL ? "Make the list smaller" : "Make the list bigger"} style={{ alignItems: "center", paddingTop: 8, paddingBottom: 6 }}>
               <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line }} />
             </Pressable>
 
             {selEvent ? (
               <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Pressable onPress={showAll} hitSlop={8} style={{ paddingVertical: 4, paddingRight: 8 }}>
-                    <Text style={{ color: colors.accent2, fontWeight: "700" }}>‹ All crossings</Text>
-                  </Pressable>
+                  <TextButton title="All crossings" onPress={showAll} align="left" style={{ marginLeft: -8, minHeight: 44 }} />
                   <View style={{ flex: 1 }} />
                   {selPos >= 0 ? <Text style={{ color: colors.muted, fontSize: 12.5 }}>{`${selPos + 1} of ${view.length}`}</Text> : null}
-                  <SmallBtn label="‹" onPress={() => prev && select(prev.i, false)} disabled={!prev} />
-                  <SmallBtn label="›" onPress={() => next && select(next.i, false)} disabled={!next} />
+                  <IconButton icon="left" label="Previous crossing" style={{ height: 44 }} onPress={() => prev && select(prev.i, false)} disabled={!prev} />
+                  <IconButton icon="right" label="Next crossing" style={{ height: 44 }} onPress={() => next && select(next.i, false)} disabled={!next} />
                 </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
                   <KindBadge kind={selEvent.kind} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>{k[1]}</Text>
@@ -563,12 +590,12 @@ export default function ResultsScreen({ route, navigation }) {
               </View>
             ) : events.length ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingBottom: 10 }}>
-                <SmallBtn label={nActive ? `⚙︎ Filter (${nActive})` : "⚙︎ Filter"} onPress={() => setShowFilter(true)} active={nActive > 0} />
+                <SmallBtn icon="filter" label={nActive ? `Filter (${nActive})` : "Filter"} onPress={() => setShowFilter(true)} active={nActive > 0} />
                 <Text style={{ color: colors.text, fontSize: 13, flex: 1, fontWeight: "600" }} numberOfLines={1}>
                   {nActive ? `${view.length} of ${events.length}` : `${view.length} crossings`}
                   <Text style={{ color: colors.muted, fontWeight: "400" }}>{` · ${viewDays} day${viewDays === 1 ? "" : "s"}`}</Text>
                 </Text>
-                <SmallBtn label={`↕ ${SORTS.find(([key]) => key === f.sort)[1]}`} onPress={cycleSort} />
+                <SmallBtn icon="sort" label={SORTS.find(([key]) => key === f.sort)[1]} accessibilityLabel={`Sorted by ${SORTS.find(([key]) => key === f.sort)[1].toLowerCase()}. Change`} onPress={cycleSort} />
               </View>
             ) : null}
           </View>
@@ -586,14 +613,9 @@ export default function ResultsScreen({ route, navigation }) {
                   </Text>
                 </View>
                 {street[selEvent.i] ? (
-                  <Text style={{ color: colors.muted, fontSize: 13, marginTop: 4, marginLeft: 25 }}>{street[selEvent.i]}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 13.5, marginTop: 4, marginLeft: 25 }}>{street[selEvent.i]}</Text>
                 ) : (
-                  <Text style={{ color: colors.muted, fontSize: 13, marginTop: 4, marginLeft: 25 }}>
-                    <Text onPress={() => lookupStreet(selEvent)} style={{ color: colors.accent2, fontWeight: "600" }}>
-                      Show street name
-                    </Text>{" "}
-                    (asks OpenStreetMap)
-                  </Text>
+                  <TextButton title="Show the street (asks OpenStreetMap)" onPress={() => lookupStreet(selEvent)} align="left" style={{ alignSelf: "flex-start", marginLeft: 17, minHeight: 44 }} />
                 )}
                 <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 8 }}>
                   {offsetText(selEvent.offset_min)} · place accurate to about {selEvent.blur_m || 100} m
@@ -606,12 +628,11 @@ export default function ResultsScreen({ route, navigation }) {
                         <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
                           Your path{scrubT != null ? ` · ${fmtTime(new Date(scrubT * 1000))}` : ""}
                         </Text>
-                        <Pressable onPress={togglePlay} hitSlop={10}>
-                          <Text style={{ color: colors.accent, fontWeight: "800", fontSize: 13 }}>{playing ? "❚❚ Pause" : "▶ Replay"}</Text>
-                        </Pressable>
+                        <SmallBtn icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Replay"} onPress={togglePlay} />
                       </View>
                       <Slider
-                        style={{ marginTop: 4 }}
+                        accessibilityLabel="Time on your path"
+                        style={{ marginTop: 4, height: 40 }}
                         minimumValue={0}
                         maximumValue={Math.max(1, tMax - tMin)}
                         value={scrubT == null ? 0 : scrubT - tMin}
@@ -661,23 +682,12 @@ export default function ResultsScreen({ route, navigation }) {
                   }
                 }, 250);
               }}
-              ListHeaderComponent={
-                check.their_trust === "low" ? (
-                  <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: colors.warnBg, borderWidth: 1, borderColor: colors.warnBorder }}>
-                    <Text style={{ color: colors.warnText, fontSize: 13 }}>
-                      ⚠️ @{check.other}'s timeline looks unusual (possible fake or edited location data). Treat these results with caution.
-                    </Text>
-                  </View>
-                ) : null
-              }
               ListEmptyComponent={
                 events.length ? (
-                  <Text style={{ color: colors.muted, textAlign: "center", marginTop: 24 }}>
-                    No crossings match these filters.{" "}
-                    <Text style={{ color: colors.accent2 }} onPress={() => setF({ ...freshFilters(), sort: f.sort })}>
-                      Clear filters
-                    </Text>
-                  </Text>
+                  <View style={{ alignItems: "center", marginTop: 20 }}>
+                    <Text style={{ color: colors.muted }}>No crossings match these filters.</Text>
+                    <TextButton title="Clear filters" onPress={() => setF({ ...freshFilters(), sort: f.sort })} />
+                  </View>
                 ) : null
               }
               renderSectionHeader={({ section }) =>
@@ -694,6 +704,7 @@ export default function ResultsScreen({ route, navigation }) {
                 return (
                   <Pressable
                     onPress={() => select(e.i, true)}
+                    accessibilityRole="button"
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -720,7 +731,7 @@ export default function ResultsScreen({ route, navigation }) {
                         {whereText(e)}
                       </Text>
                     </View>
-                    <Text style={{ color: colors.muted, fontSize: 18 }}>›</Text>
+                    <Icon name="right" size={18} color={colors.muted} />
                   </Pressable>
                 );
               }}
@@ -735,6 +746,7 @@ export default function ResultsScreen({ route, navigation }) {
             events={events}
             check={check}
             bottomInset={insets.bottom}
+            onWider={canWiden ? () => navigation.navigate("NewCheck", { connectionId: conn.id, other: check.other, ...(check.no_overlap ? {} : { radius: 300, window: 60 }) }) : null}
             onLegend={() => setShowLegend(true)}
             onShowMap={() => {
               setTab("map");
@@ -768,8 +780,6 @@ function KindBadge({ kind, small }) {
         height: s,
         borderRadius: 11,
         backgroundColor: colors.badge,
-        borderLeftWidth: 3,
-        borderLeftColor: KIND_COLOR[kind] || KIND_COLOR.same_place,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -779,46 +789,28 @@ function KindBadge({ kind, small }) {
   );
 }
 
-function MapBtn({ label, onPress }) {
+/** A compact button for the sheet's toolbar. */
+function SmallBtn({ icon, label, accessibilityLabel, onPress, active }) {
   return (
     <Pressable
       onPress={onPress}
       hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || label}
       style={{
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.chrome,
-        borderWidth: 1,
-        borderColor: colors.line,
-      }}
-    >
-      <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function SmallBtn({ label, onPress, disabled, active }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={6}
-      style={{
-        minWidth: 36,
-        height: 32,
-        paddingHorizontal: 10,
+        minHeight: 40,
+        flexDirection: "row",
+        gap: 6,
+        paddingHorizontal: 12,
         borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: active ? colors.activeBg : colors.panel2,
         borderWidth: 1,
         borderColor: active ? colors.accent : colors.line,
-        opacity: disabled ? 0.35 : 1,
       }}
     >
+      <Icon name={icon} size={16} />
       <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>{label}</Text>
     </Pressable>
   );

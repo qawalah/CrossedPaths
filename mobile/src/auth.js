@@ -1,12 +1,19 @@
+import * as SecureStore from "expo-secure-store";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Api, getToken, setToken as persistToken, setUnauthorizedHandler } from "./api";
 
 const AuthContext = createContext(null);
+const SEEN_KEY = "crosspaths_seen"; // someone has signed in on this phone before: open on "Sign in"
 
 export function AuthProvider(props) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [cfg, setCfg] = useState({});
+  const [seen, setSeen] = useState(false);
+  const markSeen = useCallback(() => {
+    setSeen(true);
+    SecureStore.setItemAsync(SEEN_KEY, "1").catch(() => {});
+  }, []);
 
   const refreshConfig = useCallback(async () => {
     const c = await Api.config();
@@ -23,9 +30,11 @@ export function AuthProvider(props) {
     });
     (async () => {
       // Server address may not be set yet / server unreachable; config is retried after sign-in.
-      const cfgDone = refreshConfig().catch(() => {});
-      const t = await getToken();
+      refreshConfig().catch(() => {}); // not awaited: a slow address mustn't hold up the first screen
+      const [t, s] = await Promise.all([getToken(), SecureStore.getItemAsync(SEEN_KEY).catch(() => null)]);
+      if (s) setSeen(true);
       if (t) {
+        markSeen();
         try {
           setUser(await Api.me());
         } catch (e) {
@@ -35,25 +44,26 @@ export function AuthProvider(props) {
           else setUser({ handle: "", offline: true });
         }
       }
-      await cfgDone;
       setReady(true);
     })();
     return () => setUnauthorizedHandler(null);
-  }, [refreshConfig]);
+  }, [refreshConfig, markSeen]);
 
   const login = useCallback(async (handle, password) => {
     const r = await Api.login(handle, password);
     await persistToken(r.token);
+    markSeen();
     setUser(r.user);
     refreshConfig().catch(() => {});
-  }, [refreshConfig]);
+  }, [refreshConfig, markSeen]);
 
   const register = useCallback(async (handle, password, invite) => {
     const r = await Api.register(handle, password, invite);
     await persistToken(r.token);
+    markSeen();
     setUser(r.user);
     refreshConfig().catch(() => {});
-  }, [refreshConfig]);
+  }, [refreshConfig, markSeen]);
 
   const logout = useCallback(async () => {
     await persistToken(null);
@@ -76,8 +86,8 @@ export function AuthProvider(props) {
   }, [user, refreshConfig]);
 
   const value = useMemo(
-    () => ({ user, setUser, ready, cfg, login, register, logout, refreshConfig }),
-    [user, ready, cfg, login, register, logout, refreshConfig]
+    () => ({ user, setUser, ready, cfg, seen, login, register, logout, refreshConfig }),
+    [user, ready, cfg, seen, login, register, logout, refreshConfig]
   );
 
   return React.createElement(AuthContext.Provider, { value }, props.children);

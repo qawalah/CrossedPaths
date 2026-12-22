@@ -1,12 +1,13 @@
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, View } from "react-native";
 import { useAuth } from "../auth";
+import { serverFrom } from "../api";
 import { useAppData } from "../useAppData";
 import { registerForPushNotifications } from "../notifications";
 import AuthScreen from "../screens/AuthScreen";
-import SettingsScreen from "../screens/SettingsScreen";
+import ServerScreen from "../screens/ServerScreen";
 import NewCheckModal from "../screens/NewCheckModal";
 import ReviewCheckModal from "../screens/ReviewCheckModal";
 import ResultsScreen from "../screens/ResultsScreen";
@@ -28,7 +29,6 @@ const linking = {
 };
 const navRef = createNavigationContainerRef();
 
-
 export default function RootNavigator() {
   const { user, ready, cfg } = useAuth();
   const appData = useAppData(!!user);
@@ -45,26 +45,33 @@ export default function RootNavigator() {
     if (user) registerForPushNotifications().catch(() => {});
   }, [user]);
 
-  // An invite link opened while signed out: remember it and open it once signed in
-  // (the navigator only reads the launch link while it's set up for a signed-in user).
-  const [pendingCode, setPendingCode] = useState(null);
+  // An invite opened while signed out: {code, server}. The sign-in screen uses the server when none is
+  // set yet, and the code opens once signed in (the navigator only reads the launch link while it's
+  // set up for a signed-in user). It's kept until you connect or have a timeline to check with.
+  const [invite, setInvite] = useState(null);
+  const takeInvite = useCallback((url) => {
+    const code = url && /pair\//.test(url) ? codeFrom(url) : null;
+    if (code) setInvite({ code, server: serverFrom(url) });
+    return !!code;
+  }, []);
   useEffect(() => {
     if (!ready || user) return;
-    const take = (url) => {
-      const c = url && /pair\//.test(url) ? codeFrom(url) : null;
-      if (c) setPendingCode(c);
-    };
-    Linking.getInitialURL().then(take).catch(() => {});
-    const sub = Linking.addEventListener("url", ({ url }) => take(url));
+    Linking.getInitialURL().then(takeInvite).catch(() => {});
+    const sub = Linking.addEventListener("url", ({ url }) => takeInvite(url));
     return () => sub.remove();
-  }, [ready, user]);
+  }, [ready, user, takeInvite]);
+  const signedIn = !!user;
+  const hasTimeline = appData.uploads.length > 0;
   useEffect(() => {
-    if (!user || !pendingCode) return;
-    const code = pendingCode;
-    setPendingCode(null);
-    const t = setTimeout(() => navRef.isReady() && navRef.navigate("AddNearby", { code }), 400);
+    if (!signedIn || !invite || !appData.loaded) return;
+    const t = setTimeout(() => {
+      if (!navRef.isReady()) return;
+      const here = navRef.getRootState().routes.some((r) => r.name === "AddNearby");
+      if (!here) navRef.navigate("AddNearby", { code: invite.code, server: invite.server });
+      if (hasTimeline) setInvite(null);
+    }, 400);
     return () => clearTimeout(t);
-  }, [user, pendingCode]);
+  }, [signedIn, invite, appData.loaded, hasTimeline]);
 
   if (!ready) {
     return (
@@ -88,23 +95,25 @@ export default function RootNavigator() {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!user ? (
           <>
-            <Stack.Screen name="Auth" component={AuthScreen} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={{ presentation: "modal", headerShown: true, title: "Server addresses" }} />
+            <Stack.Screen name="Auth">{(props) => <AuthScreen {...props} invite={invite} onInvite={takeInvite} />}</Stack.Screen>
+            <Stack.Screen name="Server" component={ServerScreen} options={{ presentation: "modal" }} />
           </>
         ) : (
           <>
             <Stack.Screen name="Main">{() => <MainTabs data={data} />}</Stack.Screen>
             <Stack.Screen name="NewCheck" options={{ presentation: "modal" }}>
-              {(props) => <NewCheckModal {...props} uploads={data.uploads} onDone={data.refresh} />}
+              {(props) => <NewCheckModal {...props} data={data} />}
             </Stack.Screen>
             <Stack.Screen name="ReviewCheck" options={{ presentation: "modal" }}>
-              {(props) => <ReviewCheckModal {...props} checks={data.checks} uploads={data.uploads} onDone={data.refresh} />}
+              {(props) => <ReviewCheckModal {...props} data={data} />}
             </Stack.Screen>
-            <Stack.Screen name="Results" component={ResultsScreen} options={{ animation: "fade" }} />
+            <Stack.Screen name="Results" options={{ animation: "fade" }}>
+              {(props) => <ResultsScreen {...props} connections={data.connections} />}
+            </Stack.Screen>
             <Stack.Screen name="MyTimeline" component={MyTimelineScreen} options={{ animation: "fade" }} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={{ presentation: "modal", headerShown: true, title: "Server addresses" }} />
+            <Stack.Screen name="Server" component={ServerScreen} options={{ presentation: "modal" }} />
             <Stack.Screen name="AddNearby" options={{ presentation: "modal" }}>
-              {(props) => <AddNearbyScreen {...props} uploads={data.uploads} loaded={data.loaded} onDone={data.refresh} />}
+              {(props) => <AddNearbyScreen {...props} uploads={data.uploads} loaded={data.loaded} onDone={data.refresh} onPaired={() => setInvite(null)} />}
             </Stack.Screen>
             <Stack.Screen name="Import" options={{ presentation: "modal" }}>
               {(props) => <ImportModal {...props} cfg={data.cfg} onDone={data.refresh} />}

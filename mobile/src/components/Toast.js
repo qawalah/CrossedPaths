@@ -29,6 +29,8 @@ export function ToastProvider({ children }) {
       {toast ? (
         <Animated.View
           pointerEvents="none"
+          accessibilityRole="alert"
+          accessibilityLiveRegion={toast.isError ? "assertive" : "polite"}
           style={{
             position: "absolute",
             left: 16,
